@@ -6,6 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 JoJot is a WPF desktop notepad application targeting .NET 11 (net11.0-windows), written in C#. It provides per-virtual-desktop note sessions with tabbed editing, auto-save, undo/redo, theme switching, and single-instance enforcement.
 
+## Workstation disk cleanup
+
+For low disk space or a storage audit, read the installed ai-infra `knowledge/infra/workstation-storage.md` under **Disk cleanup triage**. Inspect `.local` Avalonia preview, profiling and copied source builds, including nested `bin` and `obj`. Separate generated outputs from session databases, note content, migration fixtures, baseline traces, SDKs and release packages. Check local changes and nested worktrees first. Preserve unique symbols, configuration and source copies. Verify protected files and compare Git status before and after.
+
 ## Build & Run Commands
 
 ```bash
