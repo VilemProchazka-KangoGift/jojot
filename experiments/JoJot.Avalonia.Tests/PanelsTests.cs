@@ -51,6 +51,101 @@ public sealed class PanelsTests
     }
 
     [AvaloniaFact]
+    public async Task ReplaceFollowsSelectionEvenBeforeOptionRefreshCompletes()
+    {
+        await using var fixture = new MainWindowTests.WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        var editor = window.FindControl<TextBox>("Editor")!;
+        editor.Text = "cat cat";
+        editor.Focus();
+        window.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+        window.KeyRelease(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+        var find = window.FindControl<Border>("FindHost")!;
+        T Named<T>(string name) where T : Control => find.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
+        Named<TextBox>("FindQuery").Text = "cat";
+        Named<TextBox>("FindReplacement").Text = "dog";
+        await MainWindowTests.WaitForAsync(() => editor.SelectedText == "cat", "first match");
+        Click(Named<Button>("FindNext"));
+        Assert.Equal(4, editor.SelectionStart);
+        Named<CheckBox>("FindMatchCase").IsChecked = true;
+        Click(FindButton(find, Strings.Find_Replace));
+        Assert.Equal("cat dog", editor.Text);
+        editor.SelectionStart = editor.SelectionEnd = 7;
+        Click(FindButton(find, Strings.Find_Replace));
+        Assert.Equal("cat dog", editor.Text);
+        Assert.Equal("cat", editor.SelectedText);
+    }
+
+    [AvaloniaFact]
+    public async Task LiveFindRefreshDoesNotReplaceTextUnderTheTypingCaret()
+    {
+        await using var fixture = new MainWindowTests.WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        var editor = window.FindControl<TextBox>("Editor")!;
+        editor.Text = "alpha tail";
+        editor.Focus();
+        window.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+        window.KeyRelease(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+        var find = window.FindControl<Border>("FindHost")!;
+        var query = find.GetVisualDescendants().OfType<TextBox>().Single(box => box.Name == "FindQuery");
+        var count = find.GetVisualDescendants().OfType<TextBlock>().Single(box => box.Name == "FindMatchCount");
+        query.Text = "alpha";
+        await MainWindowTests.WaitForAsync(() => editor.SelectedText == "alpha", "initial match");
+        editor.Focus();
+        editor.CaretIndex = editor.SelectionStart = editor.SelectionEnd = editor.Text!.Length;
+        window.KeyTextInput(" alpha");
+        await MainWindowTests.WaitForAsync(() => count.Text == "1/2", "refresh after typing");
+        Assert.Equal("", editor.SelectedText);
+        window.KeyTextInput("!");
+        Assert.Equal("alpha tail alpha!", editor.Text);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NarrowFindKeepsEditorAndReplaceUndoAccessibleThroughResize(bool compressHistory)
+    {
+        await using var fixture = new MainWindowTests.WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        var editor = window.FindControl<TextBox>("Editor")!;
+        editor.Text = "sample";
+        editor.Focus();
+        window.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+        window.KeyRelease(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+        var find = window.FindControl<Border>("FindHost")!;
+        var query = find.GetVisualDescendants().OfType<TextBox>().Single(box => box.Name == "FindQuery");
+        query.Text = "sample";
+        window.Height = 420;
+        foreach (var width in new[] { 400, 320 })
+        {
+            window.Width = width;
+            await MainWindowTests.WaitForAsync(() => find.Bounds.Width == width && editor.Bounds.Width > 100, "stacked find");
+            Assert.True(editor.Bounds.Height > 36);
+            Assert.True(query.Bounds.Width > 100);
+            Assert.True(find.TranslatePoint(default, window)!.Value.Y >= editor.TranslatePoint(default, window)!.Value.Y + editor.Bounds.Height - 1);
+        }
+        var note = Assert.IsType<NoteTab>(window.FindControl<ListBox>("NoteList")!.SelectedItem);
+        var history = UndoManager.Instance.GetOrCreateStack(note.Id);
+        if (!compressHistory) history.MaxBytes = 1;
+        Click(FindButton(find, Strings.Find_ReplaceAll));
+        if (compressHistory) history.CollapseTier1IntoTier2();
+        Assert.Equal(compressHistory, UndoManager.Instance.CanUndo(note.Id));
+        var undo = window.FindControl<Button>("UndoToastButton")!;
+        await MainWindowTests.WaitForAsync(() => undo.IsEffectivelyVisible && undo.Bounds.Width > 0, "visible undo");
+        Click(undo);
+        Assert.Equal("sample", editor.Text);
+        window.Width = 1000;
+        await MainWindowTests.WaitForAsync(() => find.Bounds.Width == 280 && editor.Bounds.Width > 300, "side find");
+        Click(FindButton(find, Strings.Find_ReplaceAll));
+        Assert.True(undo.IsEffectivelyVisible);
+        editor.Text = "subsequent edit";
+        await MainWindowTests.WaitForAsync(() => !undo.IsEffectivelyVisible, "dismiss outdated replacement undo");
+    }
+
+    [AvaloniaFact]
     public async Task PreferencesAndHelpOpenFromMenuAndStoreThemeAndFont()
     {
         await using var fixture = new MainWindowTests.WindowFixture();
@@ -177,6 +272,31 @@ public sealed class PanelsTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData("0")]
+    [InlineData("9999999999")]
+    public async Task ReplacingStoredCleanupIntervalDisablesStartupDeletion(string replacement)
+    {
+        await using var fixture = new MainWindowTests.WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        await PreferenceStore.SetPreferenceAsync("auto_delete_days", "7");
+        var old = await NoteStore.InsertNoteAsync("other", "old", "preserved", false, 0);
+        await DatabaseCore.ExecuteNonQueryAsync("UPDATE notes SET updated_at=@time WHERE id=@id",
+            ("@time", DateTime.Now.AddDays(-30)), ("@id", old));
+        ClickMenu(window, "CleanupMenuItem");
+        var panel = window.FindControl<Border>("PanelHost")!;
+        TextBox? Interval() => panel.GetVisualDescendants().OfType<TextBox>()
+            .FirstOrDefault(input => input.Classes.Contains("panelInput"));
+        await MainWindowTests.WaitForAsync(() => Interval() is not null, "cleanup interval");
+        var input = Assert.IsType<TextBox>(Interval());
+        Assert.Equal("7", input.Text);
+        input.Text = replacement;
+        Assert.Equal("", await PreferenceStore.GetPreferenceAsync("auto_delete_days"));
+        Assert.Equal(0, await MainWindow.RunStartupAutoDeleteAsync(DateTime.Now));
+        Assert.Equal(old, Assert.Single(await NoteStore.GetNotesForDesktopAsync("other")).Id);
+    }
+
     [AvaloniaFact]
     public async Task CleanupConfirmationDeletesOnlyPreviewedNotes()
     {
@@ -252,10 +372,48 @@ public sealed class PanelsTests
     }
 
     [AvaloniaFact]
+    public async Task MissingWorkspaceListAllowsOpeningButNotMovingOrDeletingSavedSessions()
+    {
+        await using var fixture = new MainWindowTests.WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        const string saved = "x11-workspace-2";
+        await SessionStore.CreateSessionAsync(saved, null, 1);
+        await NoteStore.InsertNoteAsync(saved, "work", "saved", true, 0);
+        var previousSessions = MainWindow.OrphanSessionGuids;
+        var previousUnavailable = MainWindow.IsWorkspaceListUnavailable;
+        var previousOpen = MainWindow.OpenUnverifiedSession;
+        try
+        {
+            string? opened = null;
+            MainWindow.OrphanSessionGuids = () => new[] { saved };
+            MainWindow.IsWorkspaceListUnavailable = () => true;
+            MainWindow.OpenUnverifiedSession = guid => opened = guid;
+            window.UpdateOrphanBadge();
+            ClickMenu(window, "RecoveryMenuItem");
+            var panel = window.FindControl<Border>("PanelHost")!;
+            await MainWindowTests.WaitForAsync(() => panel.GetVisualDescendants().OfType<Button>()
+                .Any(b => Equals(b.Content, "Open saved session")), "saved session");
+            Assert.DoesNotContain(panel.GetVisualDescendants().OfType<Button>(),
+                b => Equals(b.Content, Strings.Common_Delete) || Equals(b.Content, Strings.Recovery_Adopt));
+            Click(FindButton(panel, "Open saved session"));
+            Assert.Equal(saved, opened);
+        }
+        finally
+        {
+            MainWindow.OrphanSessionGuids = previousSessions;
+            MainWindow.IsWorkspaceListUnavailable = previousUnavailable;
+            MainWindow.OpenUnverifiedSession = previousOpen;
+        }
+    }
+
+    [AvaloniaFact]
     public async Task RecoveryAdoptsOrphanNotesAndUpdatesBadge()
     {
         var sessions = new HashSet<string>();
         var previousSessions = MainWindow.OrphanSessionGuids;
+        var previousOwner = MainWindow.DesktopHasWindow;
+        var previousLive = MainWindow.CanOpenRecoveryDesktop;
         var previousResolved = MainWindow.OrphanSessionResolved;
         MainWindow.OrphanSessionGuids = () => sessions;
         MainWindow.OrphanSessionResolved = guid => sessions.Remove(guid);
@@ -266,7 +424,9 @@ public sealed class PanelsTests
             await window.Ready;
             const string orphan = "old-desktop";
             await SessionStore.CreateSessionAsync(orphan, "Previous desktop", 1);
-            var note = await NoteStore.InsertNoteAsync(orphan, "Recovered tab", "Recovered content", true, 0);
+            var note = await NoteStore.InsertNoteAsync(orphan, "Recovered tab", "Recovered content", true, -12);
+            await DatabaseCore.ExecuteNonQueryAsync("UPDATE notes SET updated_at=@time WHERE id=@id",
+                ("@time", DateTime.Now.AddDays(-30)), ("@id", note));
             sessions.Add(orphan);
             window.UpdateOrphanBadge();
 
@@ -277,6 +437,19 @@ public sealed class PanelsTests
             await MainWindowTests.WaitForAsync(() => panel.GetVisualDescendants().OfType<Button>()
                 .Any(button => Equals(button.Content, Strings.Recovery_Adopt)), "orphan preview");
             Assert.Contains(panel.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Previous desktop");
+            // The orphan may have acquired a live owner since the preview was built.
+            MainWindow.DesktopHasWindow = guid => guid == orphan;
+            Click(FindButton(panel, Strings.Recovery_Adopt));
+            Assert.True(await SessionStore.SessionExistsAsync(orphan));
+            Assert.Equal(note, Assert.Single(await NoteStore.GetNotesForDesktopAsync(orphan)).Id);
+            MainWindow.DesktopHasWindow = previousOwner;
+            MainWindow.CanOpenRecoveryDesktop = guid => guid == orphan;
+            window.UpdateOrphanBadge();
+            Assert.False(menu.IsVisible);
+            Click(FindButton(panel, Strings.Recovery_Adopt));
+            Assert.True(await SessionStore.SessionExistsAsync(orphan));
+            MainWindow.CanOpenRecoveryDesktop = previousLive;
+            window.UpdateOrphanBadge();
             Click(FindButton(panel, Strings.Recovery_Adopt));
 
             await MainWindowTests.WaitForAsync(() => !panel.IsVisible && !menu.IsVisible, "orphan resolved");
@@ -284,6 +457,8 @@ public sealed class PanelsTests
             var adopted = Assert.Single(await NoteStore.GetNotesForDesktopAsync(window.DesktopGuid), item => item.Id == note);
             Assert.Equal("Recovered content", adopted.Content);
             Assert.False(adopted.Pinned);
+            Assert.True(adopted.SortOrder > (await NoteStore.GetNotesForDesktopAsync(window.DesktopGuid)).First(n => n.Id != note).SortOrder);
+            Assert.Equal(0, await NoteStore.DeleteOldNotesAsync(DateTime.Now.AddDays(-7)));
 
             const string toDelete = "another-old-desktop";
             await SessionStore.CreateSessionAsync(toDelete, "Another previous desktop", 2);
@@ -294,6 +469,9 @@ public sealed class PanelsTests
             await MainWindowTests.WaitForAsync(() => panel.GetVisualDescendants().OfType<Button>()
                 .Any(button => Equals(button.Content, Strings.Common_Delete)), "second orphan preview");
             Click(FindButton(panel, Strings.Common_Delete));
+            await MainWindowTests.WaitForAsync(() => window.OwnedWindows.Count == 1, "confirm session deletion");
+            Assert.True(await SessionStore.SessionExistsAsync(toDelete));
+            Click(FindButton(Assert.Single(window.OwnedWindows), Strings.Common_Delete));
             await MainWindowTests.WaitForAsync(() => !panel.IsVisible && !menu.IsVisible, "orphan deleted");
             Assert.Empty(window.OwnedWindows);
             Assert.False(await SessionStore.SessionExistsAsync(toDelete));
@@ -302,6 +480,8 @@ public sealed class PanelsTests
         finally
         {
             MainWindow.OrphanSessionGuids = previousSessions;
+            MainWindow.DesktopHasWindow = previousOwner;
+            MainWindow.CanOpenRecoveryDesktop = previousLive;
             MainWindow.OrphanSessionResolved = previousResolved;
         }
     }
@@ -316,6 +496,9 @@ public sealed class PanelsTests
     {
         var oldReview = MainWindow.ReviewPendingMoves;
         var oldResolved = MainWindow.PendingMoveResolved;
+        var oldRefresh = MainWindow.RefreshOrphanSessionsAsync;
+        int refreshes = 0;
+        MainWindow.RefreshOrphanSessionsAsync = () => { refreshes++; return Task.CompletedTask; };
         var oldCanOpen = MainWindow.CanOpenRecoveryDesktop;
         var oldOpen = MainWindow.OpenRecoveryDesktopAsync;
         var moves = new List<PendingMove>();
@@ -374,6 +557,7 @@ public sealed class PanelsTests
                 "remaining pending move preview");
             Assert.True(menu.IsVisible);
             Assert.Equal(otherId, Assert.Single(await PendingMoveStore.GetPendingMovesAsync()).Id);
+            Assert.Equal(0, refreshes);
             Assert.NotEqual(markerId, otherId);
             Assert.True(await SessionStore.SessionExistsAsync(source));
             Assert.True(await SessionStore.SessionExistsAsync(targetDesktop));
@@ -387,11 +571,13 @@ public sealed class PanelsTests
             Click(FindButton(Assert.Single(window.OwnedWindows), clear));
             await MainWindowTests.WaitForAsync(() => !panel.IsVisible && !menu.IsVisible, "pending move badge cleared");
             Assert.Empty(await PendingMoveStore.GetPendingMovesAsync());
+            Assert.Equal(1, refreshes);
         }
         finally
         {
             MainWindow.ReviewPendingMoves = oldReview;
             MainWindow.PendingMoveResolved = oldResolved;
+            MainWindow.RefreshOrphanSessionsAsync = oldRefresh;
             MainWindow.CanOpenRecoveryDesktop = oldCanOpen;
             MainWindow.OpenRecoveryDesktopAsync = oldOpen;
         }

@@ -93,6 +93,33 @@ public sealed class TextNoteFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task CaseDistinctUnixFilesKeepSeparateEncodingHints()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var first = Path.Combine(_directory, "a.txt");
+        var second = Path.Combine(_directory, "A.txt");
+        await File.WriteAllBytesAsync(first, [0xe1], TestContext.Current.CancellationToken);
+        if (File.Exists(second)) return;
+        var hints = new Dictionary<string, Encoding>
+        {
+            [TextNoteFiles.EncodingKey(first)] = (await TextNoteFiles.ReadAsync(first)).Encoding,
+        };
+        await File.WriteAllBytesAsync(second, [0x9c, 0xff], TestContext.Current.CancellationToken);
+        var document = await TextNoteFiles.ReadAsync(second, preferred: hints.GetValueOrDefault(TextNoteFiles.EncodingKey(second)));
+        Assert.Equal(1252, document.Encoding.CodePage);
+        Assert.Equal("œÿ", document.Content);
+    }
+
+    [Fact]
+    public void UnixReplacementIsPrivateBeforeAnyDataIsWritten()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var path = Path.Combine(_directory, "stage.tmp");
+        using var staging = TextNoteFiles.CreateStagingFile(path, replacing: true);
+        Assert.Equal((UnixFileMode)0, File.GetUnixFileMode(path) & ~(UnixFileMode.UserRead | UnixFileMode.UserWrite));
+    }
+
+    [Fact]
     public async Task ReplacementPreservesUnixPermissions()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -103,6 +130,49 @@ public sealed class TextNoteFilesTests : IDisposable
         await TextNoteFiles.WriteAsync(path, "replacement", TextNoteFiles.DefaultEncoding, 100);
         Assert.Equal(mode, File.GetUnixFileMode(path));
         Assert.Equal("replacement", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task LastMomentInPlaceWriteLeavesRecoverableCopy()
+    {
+        var path = Path.Combine(_directory, "race.txt");
+        await File.WriteAllTextAsync(path, "original", TestContext.Current.CancellationToken);
+        var error = await Assert.ThrowsAsync<IOException>(() =>
+            TextNoteFiles.WriteAsync(path, "local", TextNoteFiles.DefaultEncoding, 100,
+                beforeReplace: () => File.WriteAllText(path, "external")));
+        var backup = Assert.Single(Directory.GetFiles(_directory, "*.bak"));
+        Assert.Contains(backup, error.Message);
+        Assert.Equal("external", await File.ReadAllTextAsync(backup, TestContext.Current.CancellationToken));
+        Assert.Equal("local", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task InPlaceWriteDuringStagingCannotBeSilentlyLost()
+    {
+        var path = Path.Combine(_directory, "race.txt");
+        await File.WriteAllTextAsync(path, "original", TestContext.Current.CancellationToken);
+        var wrote = false;
+        await Assert.ThrowsAnyAsync<IOException>(() =>
+            TextNoteFiles.WriteAsync(path, "local", TextNoteFiles.DefaultEncoding, 100,
+                beforeCommit: () =>
+                {
+                    File.WriteAllText(path, "external");
+                    wrote = true;
+                }));
+        Assert.Equal(wrote ? "external" : "original", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+        Assert.Single(Directory.GetFiles(_directory));
+    }
+
+    [Fact]
+    public async Task LargeSaveAsValidatesEntireFileAndPreservesEncoding()
+    {
+        var path = Path.Combine(_directory, "large.txt");
+        var encoding = new UnicodeEncoding(false, true, true);
+        await File.WriteAllTextAsync(path, new string('x', 300000), encoding, TestContext.Current.CancellationToken);
+        await TextNoteFiles.WriteAsync(path, "small", TextNoteFiles.DefaultEncoding, 100);
+        Assert.Equal(encoding.GetPreamble().Concat(encoding.GetBytes("small")), await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
+        await File.WriteAllTextAsync(path, new string('x', 300000) + "\0", encoding, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<InvalidDataException>(() => TextNoteFiles.WriteAsync(path, "invalid", encoding, 100));
     }
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);

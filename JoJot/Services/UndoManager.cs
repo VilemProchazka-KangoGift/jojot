@@ -248,6 +248,11 @@ public sealed class UndoManager
         lock (_lock) return _stacks.GetValueOrDefault(tabId)?.Redo();
     }
 
+    internal UndoStack.UndoEntry? UndoIfPreviousMatches(long tabId, string expected)
+    {
+        lock (_lock) return _stacks.GetValueOrDefault(tabId)?.UndoIfPreviousMatches(expected);
+    }
+
     /// <summary>Returns <c>true</c> if the tab has a previous state to undo to.</summary>
     /// <param name="tabId">The tab identifier.</param>
     public bool CanUndo(long tabId)

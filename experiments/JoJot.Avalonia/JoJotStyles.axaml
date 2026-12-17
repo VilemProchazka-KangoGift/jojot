@@ -92,9 +92,6 @@
     <Setter Property="Background" Value="{DynamicResource c-accent-pressed}" />
     <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
   </Style>
-  <Style Selector="Button.toolbarDelete">
-    <Setter Property="Opacity" Value="0.7" />
-  </Style>
   <Style Selector="Button.toolbarDelete:pointerover, Button.closeAction:pointerover">
     <Setter Property="Foreground" Value="{DynamicResource c-danger}" />
     <Setter Property="Opacity" Value="1" />
@@ -168,6 +165,16 @@
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
+  <!-- A pending save disables input for a frame. Keep the thumb and arrows
+       painted while the work area is locked. -->
+  <Style Selector="ListBox.noteList ScrollBar Thumb:disabled /template/ Border,
+                   TextBox.noteEditor ScrollBar Thumb:disabled /template/ Border">
+    <Setter Property="Background" Value="{CompiledBinding $parent[Thumb].Background}" />
+  </Style>
+  <Style Selector="ListBox.noteList ScrollBar RepeatButton:disabled PathIcon,
+                   TextBox.noteEditor ScrollBar RepeatButton:disabled PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+  </Style>
   <Style Selector="ListBox.noteList ListBoxItem">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
@@ -209,6 +216,13 @@
     <Setter Property="Height" Value="22" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+  </Style>
+  <!-- Tab actions share the row highlight instead of painting a second hover surface. -->
+  <Style Selector="Button.rowAction:pointerover">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.rowAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
   </Style>
   <Style Selector="Button.closeAction">
     <Setter Property="HorizontalContentAlignment" Value="Right" />
@@ -371,6 +385,19 @@
   <Style Selector="Button.iconButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource c-toolbar-icon}" />
+  </Style>
+  <!-- WorkArea disables input during persistence. Keep the sidebar header from
+       flashing disabled colors when a save spans a rendered frame. -->
+  <Style Selector="Button#HamburgerButton:disabled, Button#AddButton:disabled">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Button#AddButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
+  </Style>
+  <Style Selector="TextBox.noteSearch:disabled /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
   </Style>
   <Style Selector="Button.segment.active:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource c-accent}" />

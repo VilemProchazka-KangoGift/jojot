@@ -239,10 +239,14 @@ public sealed class MainWindowViewModel : ObservableObject
                         .OrderBy(p => p.idx)
                         .ToList();
 
+        int pinnedCount = Tabs.Count(t => t.Pinned);
         foreach (var (tab, originalIndex) in pairs)
         {
-            int insertAt = Math.Min(originalIndex, Tabs.Count);
+            // Pin membership may have changed while the undo toast was visible.
+            int insertAt = tab.Pinned ? Math.Min(originalIndex, pinnedCount)
+                : Math.Clamp(originalIndex, pinnedCount, Tabs.Count);
             Tabs.Insert(insertAt, tab);
+            if (tab.Pinned) pinnedCount++;
         }
     }
 
@@ -258,7 +262,7 @@ public sealed class MainWindowViewModel : ObservableObject
         var empty = new List<NoteTab>();
         foreach (var note in notes)
         {
-            if (string.IsNullOrWhiteSpace(note.Content) && !note.Pinned)
+            if (note.IsPlaceholder && !note.IsFileBacked && !note.Pinned)
                 empty.Add(note);
             else
                 keep.Add(note);
@@ -462,10 +466,12 @@ public sealed class MainWindowViewModel : ObservableObject
             if (rel < 0) break;
             int index = offset + rel;
 
-            if (!wholeWord || IsWholeWordMatch(contentSpan, index, queryLen))
+            var accepted = !wholeWord || IsWholeWordMatch(contentSpan, index, queryLen);
+            if (accepted)
                 matches.Add(index);
 
-            offset = index + queryLen;
+            // Only accepted matches consume the full span for replacement.
+            offset = index + (accepted ? queryLen : 1);
         }
         return matches;
     }

@@ -32,6 +32,9 @@ public sealed partial class MainWindow : Window
     private bool _closeRequested;
     private bool _closing;
     private bool _closed;
+    private bool _mergedIntoOtherWindow;
+    internal bool IsClosingForDispatch => _closing || _closed || _closeRequested || _mergedIntoOtherWindow;
+    internal event Action? CloseFailed;
     private readonly Queue<string?> _queuedNewTabs = new();
     private TaskCompletionSource? _idleSource;
     internal static Func<MainWindow, Task>? SaveWindowGeometryAsync { get; set; }
@@ -45,7 +48,7 @@ public sealed partial class MainWindow : Window
         _applyStartupPreference = applyStartupPreference;
         _options = ExperimentApp.Options;
         _benchmark = ExperimentApp.Benchmark;
-        _viewModel = new MainWindowViewModel(desktopGuid);
+        _viewModel = new MainWindowViewModel(SessionStore.CanonicalDesktop(desktopGuid));
         InitializeComponent();
         StartupTrace.Mark("xaml-ready");
         WindowResizeHitTest.Attach(this);
@@ -169,6 +172,8 @@ public sealed partial class MainWindow : Window
         if (!await DatabaseCore.VerifyIntegrityAsync())
             throw new IOException("The experiment database failed its integrity check.");
         await DatabaseCore.RunPendingMigrationsAsync();
+        await SessionStore.NormalizeDesktopKeysAsync();
+        await MainWindow.InitializeFileVersionsAsync();
         if (_applyStartupPreference && _options.CompatibilityExpected is null && _options.VisualOutputDirectory is null)
             _startupWelcomeNoteId = await ExperimentApp.InsertWelcomeNoteIfEmptyAsync(DesktopGuid);
     }
@@ -318,7 +323,7 @@ public sealed partial class MainWindow : Window
 
     private async Task WaitForWindowIdleAsync()
     {
-        while (_busy && !_closing)
+        while ((_busy || (_ready && _queuedNewTabs.Count != 0)) && !_closing)
             await (_idleSource ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
     }
 
@@ -354,13 +359,20 @@ public sealed partial class MainWindow : Window
             return;
         CaptureEditorText();
         SaveEditorPosition();
-        StopEditorTimers();
+        // Leave timers running until closing is confirmed. Another window may veto shutdown.
         // Earlier writes already queued by autosave complete first on the same DB worker.
         // Keep the UI-thread continuation out of this OS shutdown callback.
+        // An autosave may already have recovered a deleted row on the DB thread.
+        // Adopt that ID before writing a newer edit, even while the dispatcher is blocked.
+        if (_inFlightDraft is { } pendingSave)
+            ApplyDraftId(pendingSave.Note, pendingSave.Save.GetAwaiter().GetResult());
         foreach (var (note, content) in _dirty.ToArray())
-            NoteStore.UpdateNoteContentAsync(note.Id, content).GetAwaiter().GetResult();
+            ApplyDraftId(note, StartDraftSave(note, content).GetAwaiter().GetResult());
         if (_pendingDeletion is { } pending)
+        {
             NoteStore.DeleteNotesAsync(pending.Tabs.Select(note => note.Id).ToList()).GetAwaiter().GetResult();
+            FinishCommittedDeletion(pending);
+        }
         SaveActiveTabAsync().GetAwaiter().GetResult();
     }
 
@@ -375,9 +387,10 @@ public sealed partial class MainWindow : Window
         e.Cancel = true;
         if (_closing)
             return;
-        if (_busy)
+        if (_busy || (_ready && _queuedNewTabs.Count > 0))
         {
             _closeRequested = true;
+            if (!_busy) DispatchPendingRequests();
             return;
         }
 
@@ -408,6 +421,8 @@ public sealed partial class MainWindow : Window
             _busy = false;
             UpdateControls();
             ReportError(ex);
+            CloseFailed?.Invoke();
+            DispatchPendingRequests();
         }
     }
 
@@ -415,16 +430,21 @@ public sealed partial class MainWindow : Window
     {
         _idleSource?.TrySetResult();
         _idleSource = null;
-        if (_closeRequested)
+        // Keep accepted IPC content in the queue until the dispatcher can
+        // actually start the action. Close only after the final write finishes.
+        if (_ready && !_closing && _queuedNewTabs.Count > 0)
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!_busy && !_closing && _queuedNewTabs.TryDequeue(out var content))
+                    RequestNewTab(content);
+            });
+        else if (_closeRequested)
             Dispatcher.UIThread.Post(Close);
-        else if (_ready && !_closing && _queuedNewTabs.TryDequeue(out var initialContent))
-            Dispatcher.UIThread.Post(() => RequestNewTab(initialContent));
     }
 
     private void ReportError(Exception ex)
     {
-        Status.Text = ex.Message;
-        Status.IsVisible = true;
+        ShowStatus(ex.Message, true);
         Console.Error.WriteLine(ex);
     }
 

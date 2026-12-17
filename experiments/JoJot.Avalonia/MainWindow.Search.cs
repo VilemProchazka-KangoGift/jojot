@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using JoJot.Resources;
+using JoJot.Services;
 using JoJot.ViewModels;
 
 namespace JoJot.AvaloniaExperiment;
@@ -36,6 +37,7 @@ public sealed partial class MainWindow
         DismissSidePanel();
         if (_findQuery is null)
             CreateFindPanel();
+        UpdateFindLayout();
         FindHost.IsVisible = true;
         Editor.Classes.Add("findActive");
         if (Editor.SelectedText is { Length: > 0 } selection && !selection.Contains('\n') && !selection.Contains('\r'))
@@ -43,6 +45,19 @@ public sealed partial class MainWindow
         FocusFindQuery();
         Dispatcher.UIThread.Post(FocusFindQuery, DispatcherPriority.Loaded);
         ScheduleFindRefresh();
+    }
+
+    private void UpdateFindLayout()
+    {
+        // The toolbar spans the editor and search columns, so its width is
+        // independent of whether the drawer is currently beside or below the editor.
+        var stacked = EditorToolbar.Bounds.Width < 480;
+        Grid.SetRow(FindHost, stacked ? 2 : 1);
+        Grid.SetColumn(FindHost, stacked ? 0 : 3);
+        Grid.SetColumnSpan(FindHost, stacked ? 4 : 1);
+        FindHost.Width = stacked ? double.NaN : 280;
+        FindHost.MaxHeight = stacked ? 190 : double.PositiveInfinity;
+        FindHost.BorderThickness = stacked ? new Thickness(0, 1, 0, 0) : new Thickness(1, 0, 0, 0);
     }
 
     private void FocusFindQuery()
@@ -62,6 +77,7 @@ public sealed partial class MainWindow
 
     private void CreateFindPanel()
     {
+        EditorToolbar.SizeChanged += (_, _) => { if (FindHost.IsVisible) UpdateFindLayout(); };
         var query = new TextBox { Name = "FindQuery", PlaceholderText = Strings.Find_Placeholder };
         var replacement = new TextBox { Name = "FindReplacement", PlaceholderText = Strings.Find_ReplacePlaceholder };
         query.Classes.Add("panelInput");
@@ -156,7 +172,15 @@ public sealed partial class MainWindow
         Editor.PropertyChanged += (_, args) =>
         {
             if (args.Property == TextBox.SelectionStartProperty || args.Property == TextBox.SelectionEndProperty)
+            {
                 _findHighlights?.InvalidateVisual();
+                var selected = SelectedMatch(_findMatches, _findLength);
+                if (selected >= 0 && selected != _findIndex)
+                {
+                    _findIndex = selected;
+                    _findCount!.Text = MainWindowViewModel.FormatFindCountText(selected, _findMatches.Count);
+                }
+            }
         };
     }
 
@@ -196,7 +220,7 @@ public sealed partial class MainWindow
         _findGeneration++;
         _findMatches = [];
         _findIndex = -1;
-        _findHighlights?.Update([], -1, 0);
+        _findHighlights?.Update([], 0);
         Editor.SelectionStart = Editor.CaretIndex;
         Editor.SelectionEnd = Editor.CaretIndex;
         FocusEditorIfIdle();
@@ -209,7 +233,7 @@ public sealed partial class MainWindow
         _findGeneration++;
         _findMatches = [];
         _findIndex = -1;
-        _findHighlights?.Update([], -1, 0);
+        _findHighlights?.Update([], 0);
         _findTimer.Stop();
         _findTimer.Start();
     }
@@ -234,12 +258,18 @@ public sealed partial class MainWindow
         catch (Exception ex) { ReportError(ex); }
     }
 
+    private int SelectedMatch(List<int> matches, int length)
+    {
+        if (length <= 0 || Math.Abs(Editor.SelectionEnd - Editor.SelectionStart) != length) return -1;
+        return matches.BinarySearch(Math.Min(Editor.SelectionStart, Editor.SelectionEnd));
+    }
+
     private void ApplyFindResult(List<int> matches, int length)
     {
         _findMatches = matches;
-        _findIndex = matches.Count > 0 ? 0 : -1;
+        _findIndex = matches.Count > 0 ? Math.Max(0, SelectedMatch(matches, length)) : -1;
         _findLength = length;
-        ShowFindMatch();
+        ShowFindMatch(select: !Editor.IsKeyboardFocusWithin);
     }
 
     private void NavigateFind(bool forward)
@@ -250,9 +280,9 @@ public sealed partial class MainWindow
         ShowFindMatch();
     }
 
-    private void ShowFindMatch()
+    private void ShowFindMatch(bool select = true)
     {
-        if (_findIndex >= 0)
+        if (select && _findIndex >= 0)
         {
             var start = _findMatches[_findIndex];
             Editor.CaretIndex = start + _findLength;
@@ -260,8 +290,19 @@ public sealed partial class MainWindow
             Editor.SelectionEnd = start + _findLength;
         }
         _findCount!.Text = MainWindowViewModel.FormatFindCountText(_findIndex, _findMatches.Count);
-        _findHighlights?.Update(_findMatches, _findIndex, _findLength);
+        _findHighlights?.Update(_findMatches, _findLength);
     }
+
+    private void DismissReplacementUndo()
+    {
+        if (_pendingDeletion is null && _toastUndo is not null)
+            HideToast();
+    }
+
+    // Bound growth before allocating the builder, editor text and undo copies.
+    // Always permit shrinking an existing oversized draft.
+    internal static bool ReplacementFits(int length, int matches, int queryLength, int replacementLength) =>
+        length + (long)matches * (replacementLength - queryLength) <= Math.Max(length, 16 * 1024 * 1024);
 
     private void ReplaceFind(bool all)
     {
@@ -274,6 +315,12 @@ public sealed partial class MainWindow
         var matches = MainWindowViewModel.FindAllMatches(before, query, matchCase, wholeWord);
         if (matches.Count == 0)
             return;
+        if (!ReplacementFits(before.Length, all ? matches.Count : 1, query.Length, replacement.Length))
+        {
+            ShowStatus(CoreLabel("Replacement would exceed 16,777,216 characters. Try a shorter replacement.",
+                "Po nahrazení by text přesáhl 16 777 216 znaků. Zkuste kratší náhradu."), true);
+            return;
+        }
         CaptureEditorText();
         FlushUndoSnapshot();
         if (all)
@@ -281,21 +328,44 @@ public sealed partial class MainWindow
             var (after, count) = MainWindowViewModel.ReplaceAll(before, query, replacement, matchCase, wholeWord);
             if (after == before)
                 return;
+            var originalCaret = Editor.CaretIndex;
             Editor.Text = after;
             CaptureEditorText();
             FlushUndoSnapshot();
-            var revision = note.UpdatedAt;
+            var revision = note.ContentRevision;
             if (_pendingDeletion is null)
                 ShowToast(string.Format(PanelLanguage.Plural(Strings.Toast_Replacements_One,
                     Strings.Toast_Replacements_Few, Strings.Toast_Replacements, count), count), () =>
                 {
-                    if (ReferenceEquals(_active, note) && note.UpdatedAt == revision && Editor.Text == after)
-                        MoveHistory(false);
+                    if (!ReferenceEquals(_active, note) || note.ContentRevision != revision || Editor.Text != after)
+                        return Task.CompletedTask;
+                    if (UndoManager.Instance.UndoIfPreviousMatches(note.Id, before) is { } previous)
+                        ApplyHistorySnapshot(previous);
+                    else
+                    {
+                        // History trimming or compression may have removed the preceding edit.
+                        // Retain the pre-edit text for the lifetime of the Undo action.
+                        Editor.Text = before;
+                        Editor.CaretIndex = Math.Clamp(originalCaret, 0, before.Length);
+                        CaptureEditorText();
+                        FlushUndoSnapshot();
+                    }
+                    return Task.CompletedTask;
                 });
         }
         else
         {
-            var current = Math.Clamp(_findIndex, 0, matches.Count - 1);
+            var current = SelectedMatch(matches, query.Length);
+            if (current < 0)
+            {
+                // A pending refresh or manual caret move invalidated the displayed match.
+                // Select a current result before allowing a destructive replacement.
+                _findTimer.Stop();
+                _findGeneration++;
+                ApplyFindResult(matches, query.Length);
+                ShowFindMatch();
+                return;
+            }
             Editor.Text = MainWindowViewModel.ReplaceSingle(before, matches[current], query.Length, replacement);
             CaptureEditorText();
             FlushUndoSnapshot();
@@ -306,7 +376,6 @@ public sealed partial class MainWindow
     {
         private readonly FindHighlightGeometry _geometry = new();
         private List<int> _matches = [];
-        private int _selected;
         private int _length;
         internal bool ProfileRendering;
         internal long RenderTicks;
@@ -314,10 +383,9 @@ public sealed partial class MainWindow
         internal int RenderCount;
         internal int DrawnRectangles;
 
-        public void Update(List<int> matches, int selected, int length)
+        public void Update(List<int> matches, int length)
         {
             _matches = matches;
-            _selected = selected;
             _length = length;
             if (matches.Count == 0) _geometry.Clear();
             InvalidateVisual();
@@ -352,7 +420,7 @@ public sealed partial class MainWindow
                 return;
             var pen = new Pen(border, 1);
             var viewport = new Rect(-offset.X, -offset.Y, Bounds.Width, Bounds.Height);
-            foreach (var rect in _geometry.GetVisibleRectangles(layout, _matches, _length, _selected, viewport,
+            foreach (var rect in _geometry.GetVisibleRectangles(layout, _matches, _length, viewport,
                 Math.Min(editor.SelectionStart, editor.SelectionEnd), Math.Abs(editor.SelectionEnd - editor.SelectionStart)))
             {
                 context.DrawRectangle(highlight, pen, rect.Translate(new Vector(offset.X, offset.Y)));

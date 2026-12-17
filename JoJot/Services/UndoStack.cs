@@ -59,6 +59,9 @@ public sealed class UndoStack(long tabId, IClock? clock = null)
     /// <summary>Returns <c>true</c> if there is a previous state to undo to.</summary>
     public bool CanUndo => _currentIndex > 0;
 
+    internal UndoEntry? UndoIfPreviousMatches(string expected) =>
+        CanUndo && GetEntryAtIndex(_currentIndex - 1)?.Content == expected ? Undo() : null;
+
     /// <summary>Returns <c>true</c> if there is a forward state to redo to.</summary>
     public bool CanRedo => _currentIndex < TotalCount - 1;
 

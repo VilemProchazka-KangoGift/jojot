@@ -95,6 +95,7 @@ internal static class Program
                 }
                 var useLegacyWindowsIdentity = OperatingSystem.IsWindows() && options.UsesProductionData;
                 using var legacyLock = useLegacyWindowsIdentity ? ProductionDataLock.Acquire() : null;
+                ExperimentApp.Channel = instance;
                 instance.Start(ExperimentApp.QueueCommand, useLegacyWindowsIdentity);
                 ExperimentApp.Options = options;
                 ExperimentApp.Benchmark = options.BenchmarkOutput is null ? null : new BenchmarkProbe(entry, options);
@@ -164,6 +165,8 @@ internal sealed class ExperimentApp : Application
     private uint _hotkeyKey = 0x4E;
     internal static bool ManagesStorageLifetime { get; private set; }
 
+    internal static InstanceChannel? Channel { get; set; }
+
     internal static void QueueCommand(IpcMessage message)
     {
         lock (CommandLock)
@@ -172,10 +175,22 @@ internal sealed class ExperimentApp : Application
             Dispatcher.UIThread.Post(_current.DrainCommands);
     }
 
+    private bool IsDesktopUnavailable(string desktop) =>
+        _reservedDesktops.Contains(desktop) ||
+        (_windows.TryGetValue(desktop, out var owner) && owner.IsClosingForDispatch);
+
     private void DrainCommands()
     {
-        if (_shuttingDown) return;
-        while (true)
+        if (_shuttingDown || _desktopMatching) return;
+        foreach (var guid in _pendingActivations.ToArray())
+            if (!IsDesktopUnavailable(guid) && _pendingActivations.Remove(guid))
+                WindowActivation.Activate(GetOrCreateWindow(guid));
+
+        // Visit each queued command once. A closing owner must not consume
+        // new-tab requests or prevent unrelated desktops from receiving theirs.
+        int remaining;
+        lock (CommandLock) remaining = PendingCommands.Count;
+        while (remaining-- > 0)
         {
             IpcMessage message;
             lock (CommandLock)
@@ -191,14 +206,14 @@ internal sealed class ExperimentApp : Application
             };
             lock (CommandLock)
             {
-                if (_reservedDesktops.Contains(desktop))
+                if (IsDesktopUnavailable(desktop))
                 {
-                    PendingCommands.Enqueue(message);
-                    return;
+                    PendingCommands.Enqueue(message is NewTabCommand tab ? tab with { DesktopGuid = desktop } : message);
+                    continue;
                 }
             }
             var window = GetOrCreateWindow(desktop);
-            if (message is NewTabCommand or ShowDesktopCommand && desktop != "default")
+            if (message is NewTabCommand or ShowDesktopCommand && desktop != "default" && !window.PlacementUnverified)
                 VirtualDesktop.TrySwitchToDesktop(desktop);
             WindowActivation.Activate(window);
             if (message is NewTabCommand newTab) window.RequestNewTab(newTab.InitialContent);
@@ -213,12 +228,36 @@ internal sealed class ExperimentApp : Application
         var info = _liveDesktops.FirstOrDefault(item => item.Id.Equals(desktop, StringComparison.OrdinalIgnoreCase));
         if (info is not null) window.UpdateDesktopTitle(info.Name, info.Index);
         _windows.Add(desktop, window);
-        window.Closed += (_, _) => _windows.Remove(window.DesktopGuid);
+        window.CloseFailed += DrainCommands;
+        window.Closed += (_, _) => OnWindowClosed(window);
         TaskbarRelaunch.Attach(window, Options.DataDirectory, Options.UsesProductionData);
-        window.InitializeDesktopMovement();
         AttachWindowPlacement(window);
+        window.ShowActivated = false;
         window.Show();
+        if (OperatingSystem.IsWindows())
+            window.VerifyNewWindowPlacement(window.TryGetPlatformHandle()?.Handle ?? 0);
+        window.InitializeDesktopMovement();
         return window;
+    }
+
+    internal static bool ShouldExitAfterClose(Task? storage, int remainingWindows) =>
+        remainingWindows == 0 && storage is { IsFaulted: true };
+
+    private void OnWindowClosed(MainWindow window)
+    {
+        _windows.Remove(window.DesktopGuid);
+        if (ShouldExitAfterClose(_storageTask, _windows.Count))
+        {
+            // A failed shared initialization cannot service IPC. Release the primary
+            // when the user closes the error window so the next launch can retry.
+            (ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown(1);
+        }
+        else
+        {
+            if (_orphans.Contains(window.DesktopGuid))
+                foreach (var other in _windows.Values.ToArray()) other.NotifyOrphansChanged();
+            Dispatcher.UIThread.Post(DrainCommands);
+        }
     }
 
     internal static long? StartupWelcomeNoteId { get; private set; }
@@ -244,6 +283,8 @@ internal sealed class ExperimentApp : Application
             if (!await DatabaseCore.VerifyIntegrityAsync())
                 throw new IOException("The experiment database failed its integrity check.");
             await DatabaseCore.RunPendingMigrationsAsync();
+            await SessionStore.NormalizeDesktopKeysAsync();
+            await MainWindow.InitializeFileVersionsAsync();
             StartupTrace.Mark("migrations-ready");
             var preferences = await PreferenceStore.InitializeCacheAsync();
             StartupTrace.Mark("preferences-ready");
@@ -319,7 +360,7 @@ internal sealed class ExperimentApp : Application
                 desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             StartupTrace.Mark("snapshot-ready");
             var detectedDesktop = VirtualDesktop.GetCurrentDesktopOrDefault();
-            _liveDesktops = VirtualDesktop.GetDesktops();
+            _liveDesktops = VirtualDesktop.GetSessionDesktops();
             StartupTrace.Mark("desktops-ready");
             if (DesktopMoveProbe is { } requested &&
                 (detectedDesktop == "default" || requested.Equals(detectedDesktop, StringComparison.OrdinalIgnoreCase) ||
@@ -342,7 +383,8 @@ internal sealed class ExperimentApp : Application
             var info = _liveDesktops.FirstOrDefault(item => item.Id.Equals(initialDesktop, StringComparison.OrdinalIgnoreCase));
             if (info is not null) window.UpdateDesktopTitle(info.Name, info.Index);
             _windows.Add(initialDesktop, window);
-            window.Closed += (_, _) => _windows.Remove(window.DesktopGuid);
+            window.CloseFailed += DrainCommands;
+            window.Closed += (_, _) => OnWindowClosed(window);
             TaskbarRelaunch.Attach(window, Options.DataDirectory, Options.UsesProductionData);
             window.InitializeDesktopMovement();
             if (DesktopMoveProbe is { } probeTarget)
@@ -397,7 +439,6 @@ internal sealed class ExperimentApp : Application
             {
                 if (_windows.TryGetValue(guid, out var target)) await target.ReloadNotesAsync();
             };
-            MainWindow.DesktopCloseSource = source => source.Close();
             MainWindow.DesktopReserveTarget = guid =>
             {
                 if (_shuttingDown || !_reservedDesktops.Add(guid)) return false;
@@ -413,23 +454,31 @@ internal sealed class ExperimentApp : Application
                     _reservationsDrained = null;
                 }
                 DrainCommands();
-                if (!_shuttingDown && _pendingActivations.Remove(guid)) WindowActivation.Activate(GetOrCreateWindow(guid));
             };
-            MainWindow.OrphanSessionGuids = () => _orphans.ToArray();
+            MainWindow.OrphanSessionGuids = () => _orphans.Where(id => !_windows.ContainsKey(id)).ToArray();
             MainWindow.OrphanSessionResolved = guid => _orphans.Remove(guid);
-            MainWindow.ReviewPendingMoves = () => _pendingMoveReview.ToArray();
-            MainWindow.PendingMoveResolved = id =>
+            MainWindow.OpenUnverifiedSession = guid =>
             {
-                _pendingMoveReview.RemoveAll(move => move.Id == id);
+                if (_liveDesktops.Count == 0 && _orphans.Contains(guid))
+                    QueueCommand(new ShowDesktopCommand(guid));
+            };
+            MainWindow.IsWorkspaceListUnavailable = () => _liveDesktops.Count == 0;
+            MainWindow.ReviewPendingMoves = () => _pendingMoveReview.ToArray();
+            MainWindow.PendingMoveResolved = id => _pendingMoveReview.RemoveAll(move => move.Id == id);
+            MainWindow.RefreshOrphanSessionsAsync = async () =>
+            {
+                // Reviewing a marker never authorizes matching by name or position.
+                _matchPending = false;
+                if (CanMatchDesktops())
+                    SetOrphans(await FindUnmatchedSessionsAsync(_liveDesktops));
             };
             MainWindow.CanOpenRecoveryDesktop = guid => _liveDesktops.Any(item => item.Id.Equals(guid, StringComparison.OrdinalIgnoreCase));
             MainWindow.OpenRecoveryDesktopAsync = guid =>
             {
-                if (!_shuttingDown && _liveDesktops.Any(item => item.Id.Equals(guid, StringComparison.OrdinalIgnoreCase)))
+                if (!_shuttingDown && !_reservedDesktops.Contains(guid) &&
+                    _liveDesktops.Any(item => item.Id.Equals(guid, StringComparison.OrdinalIgnoreCase)))
                 {
-                    var target = GetOrCreateWindow(guid);
-                    if (guid != "default") VirtualDesktop.TrySwitchToDesktop(guid);
-                    WindowActivation.Activate(target);
+                    QueueCommand(new ShowDesktopCommand(guid));
                 }
                 return Task.CompletedTask;
             };
@@ -524,20 +573,21 @@ internal sealed class ExperimentApp : Application
         _desktopRefreshRunning = true;
         try
         {
-            var live = VirtualDesktop.GetDesktops();
-            if (live.Count == 0 || (live.Count == 1 && live[0].Id == "default" && _initialDesktop != "default")) return;
+            var live = VirtualDesktop.GetSessionDesktops();
+            // An unavailable list disables destructive recovery until the next complete read.
             if (!_liveDesktops.SequenceEqual(live))
             {
                 _liveDesktops = live;
                 _matchPending = true;
                 foreach (var window in _windows.Values)
                 {
+                    window.NotifyOrphansChanged();
                     var desktop = live.FirstOrDefault(d => d.Id.Equals(window.DesktopGuid, StringComparison.OrdinalIgnoreCase));
                     if (desktop is not null) window.UpdateDesktopTitle(desktop.Name, desktop.Index);
                 }
             }
             if (_matchPending && Options.CompatibilityExpected is null && Options.VisualOutputDirectory is null &&
-                (await PendingMoveStore.GetPendingMovesAsync()).Count == 0)
+                (live.Count == 0 || OperatingSystem.IsLinux() || (await PendingMoveStore.GetPendingMovesAsync()).Count == 0))
                 _matchPending = !await TryMatchDesktopsAsync(live);
         }
         catch (Exception ex) { LogService.Error("Failed to refresh virtual desktops", ex); }
@@ -558,7 +608,7 @@ internal sealed class ExperimentApp : Application
             _pendingMoveReview.AddRange(pendingMoves);
             foreach (var window in _windows.Values) window.NotifyOrphansChanged();
             if (!_matchedEarly && Options.CompatibilityExpected is null && Options.VisualOutputDirectory is null &&
-                CanMatchDesktops() && pendingMoves.Count == 0)
+                (_liveDesktops.Count == 0 || OperatingSystem.IsLinux() || (CanMatchDesktops() && pendingMoves.Count == 0)))
                 _matchPending = !await TryMatchDesktopsAsync(_liveDesktops);
             foreach (var move in pendingMoves)
             {
@@ -570,8 +620,10 @@ internal sealed class ExperimentApp : Application
         catch (Exception ex) { Console.Error.WriteLine(ex); }
     }
 
-    private static bool CanMatchDesktops() => _liveDesktops.Count > 0 &&
-        !(_initialDesktop != "default" && _liveDesktops.Count == 1 && _liveDesktops[0].Id == "default");
+    private static bool CanMatchDesktops() => IsUsableTopology(_liveDesktops, !OperatingSystem.IsWindows());
+
+    internal static bool IsUsableTopology(IReadOnlyList<VirtualDesktop.Desktop> live, bool allowDefault) =>
+        live.Count > 0 && (allowDefault || live.Count != 1 || live[0].Id != "default");
 
     private void SetOrphans(IEnumerable<string> guids)
     {
@@ -580,25 +632,39 @@ internal sealed class ExperimentApp : Application
         foreach (var window in _windows.Values) window.NotifyOrphansChanged();
     }
 
+    internal static async Task<string[]> FindUnmatchedSessionsAsync(IReadOnlyList<VirtualDesktop.Desktop> desktops, bool includeDefault = false)
+    {
+        var ids = desktops.Select(desktop => desktop.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Linux without EWMH routes new windows to default. Other sessions
+        // remain available through Open saved session, without adoption/deletion.
+        if (ids.Count == 0 && !includeDefault) ids.Add("default");
+        var sessions = await SessionStore.GetAllSessionsAsync();
+        return sessions.Select(session => session.DesktopGuid).Where(id => !ids.Contains(id)).ToArray();
+    }
+
     private async Task<bool> TryMatchDesktopsAsync(IReadOnlyList<VirtualDesktop.Desktop> desktops)
     {
-        if (OperatingSystem.IsLinux())
+        if (_reservedDesktops.Count != 0) return false;
+        if (desktops.Count == 0 || OperatingSystem.IsLinux())
         {
             // EWMH workspace IDs are indices. Keep disappeared workspaces' notes
             // on their original keys so a temporary count change cannot move them.
-            var ids = desktops.Select(desktop => desktop.Id).ToHashSet(StringComparer.Ordinal);
-            var sessions = await SessionStore.GetAllSessionsAsync();
-            SetOrphans(sessions.Select(session => session.DesktopGuid).Where(id => !ids.Contains(id)));
+            SetOrphans(await FindUnmatchedSessionsAsync(desktops, includeDefault: OperatingSystem.IsWindows()));
             return true;
         }
         if (_desktopMatching || MainWindow.DesktopMoveCheckActive) return false;
         _desktopMatching = true;
         try
         {
-            SetOrphans(await DesktopSessionMatcher.MatchAsync(desktops));
+            var owners = _windows.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            SetOrphans(await DesktopSessionMatcher.MatchAsync(desktops, owners));
             return true;
         }
-        finally { _desktopMatching = false; }
+        finally
+        {
+            _desktopMatching = false;
+            DrainCommands();
+        }
     }
 
     private static void AttachWindowPlacement(MainWindow window)
@@ -650,7 +716,7 @@ internal sealed class ExperimentApp : Application
             {
                 var guid = VirtualDesktop.GetCurrentDesktopOrDefault();
                 if (_shuttingDown) return;
-                if (_reservedDesktops.Contains(guid)) { _pendingActivations.Add(guid); return; }
+                if (_desktopMatching || IsDesktopUnavailable(guid)) { _pendingActivations.Add(guid); return; }
                 var target = GetOrCreateWindow(guid);
                 WindowActivation.Activate(target);
             });
@@ -756,30 +822,49 @@ internal sealed class ExperimentApp : Application
             if (_reservationsDrained is { } pendingMoves) await pendingMoves.Task;
             foreach (var window in windows)
                 if (_windows.ContainsValue(window)) await window.FlushWindowAsync();
+            if (!await CanStopDispatchAsync(Channel, PendingCommands))
+            {
+                ResumeAfterExit();
+                return;
+            }
             (ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
         }
         catch
         {
+            if (_shuttingDown) ResumeAfterExit();
+            throw;
+        }
+
+        void ResumeAfterExit()
+        {
+            Channel?.Resume();
             foreach (var entry in visibleWindows) entry.Window.IsEnabled = entry.IsEnabled;
             _shuttingDown = false;
             DrainCommands();
-            foreach (var guid in _pendingActivations.ToArray())
-                if (!_reservedDesktops.Contains(guid) && _pendingActivations.Remove(guid))
-                    WindowActivation.Activate(GetOrCreateWindow(guid));
-            throw;
         }
+    }
+
+    internal static async Task<bool> CanStopDispatchAsync(InstanceChannel? channel, Queue<IpcMessage> pending)
+    {
+        if (channel is not null) await channel.PauseAsync().ConfigureAwait(false);
+        lock (CommandLock) return pending.Count == 0;
     }
 
     private bool FlushForSessionEnd()
     {
+        if (_storageTask is { IsFaulted: true }) return true;
         if (_shuttingDown || _reservationsDrained is not null ||
             _storageTask is not { IsCompletedSuccessfully: true } ||
-            _windows.Values.Any(window => window.HasShutdownBlockingInteraction || !window.Ready.IsCompletedSuccessfully))
+            _windows.Values.Any(window => window.BlocksSessionEnd))
             return false;
         _shuttingDown = true;
-        foreach (var window in _windows.Values.ToArray())
+        try
         {
-            try
+            // The listener only posts to the UI. Its completion and the queue
+            // check can run while the OS shutdown callback blocks this thread.
+            if (!CanStopDispatchAsync(Channel, PendingCommands).GetAwaiter().GetResult())
+                return CancelSessionEnd();
+            foreach (var window in _windows.Values.ToArray())
             {
                 window.FlushForOsShutdown();
                 var geometry = WindowPlacement.Capture(window);
@@ -789,13 +874,20 @@ internal sealed class ExperimentApp : Application
                     StartupSnapshot.UpdateGeometry(window.DesktopGuid, geometry);
                 }
             }
-            catch (Exception ex)
-            {
-                LogService.Error("Failed to flush during session shutdown", ex);
-                _shuttingDown = false;
-                return false;
-            }
+            return true;
         }
-        return true;
+        catch (Exception ex)
+        {
+            LogService.Error("Failed to flush during session shutdown", ex);
+            return CancelSessionEnd();
+        }
+
+        bool CancelSessionEnd()
+        {
+            Channel?.Resume();
+            _shuttingDown = false;
+            Dispatcher.UIThread.Post(DrainCommands);
+            return false;
+        }
     }
 }

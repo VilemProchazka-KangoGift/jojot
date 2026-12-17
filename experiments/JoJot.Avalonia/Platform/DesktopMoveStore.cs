@@ -16,10 +16,19 @@ internal static class DesktopMoveStore
         {
             await using var move = DatabaseCore.CreateCommand(
                 "UPDATE notes SET desktop_guid=@target, sort_order=sort_order + " +
-                "COALESCE((SELECT MAX(sort_order)+1 FROM notes WHERE desktop_guid=@target), 1) WHERE desktop_guid=@source",
+                "COALESCE((SELECT MAX(sort_order)+1 FROM notes WHERE desktop_guid=@target), 1) " +
+                "- MIN(0, COALESCE((SELECT MIN(sort_order) FROM notes WHERE desktop_guid=@source), 0)) WHERE desktop_guid=@source",
                 ("@target", target), ("@source", source));
             using var transaction = move.Connection!.BeginTransaction();
             move.Transaction = transaction;
+            if (merge)
+            {
+                await using var check = DatabaseCore.CreateCommand(
+                    "SELECT 1 FROM app_state WHERE desktop_guid=@target", ("@target", target));
+                check.Transaction = transaction;
+                if (await check.ExecuteScalarAsync().ConfigureAwait(false) is null)
+                    throw new InvalidOperationException("The destination session has moved. Retry the desktop decision.");
+            }
             await move.ExecuteNonQueryAsync().ConfigureAwait(false);
             if (!merge)
             {
@@ -30,11 +39,13 @@ internal static class DesktopMoveStore
                     "UPDATE app_state SET desktop_guid=@target, desktop_name=@name, desktop_index=@index WHERE desktop_guid=@source",
                     ("@target", target), ("@name", (object?)name ?? DBNull.Value), ("@index", (object?)index ?? DBNull.Value), ("@source", source));
                 update.Transaction = transaction;
-                await update.ExecuteNonQueryAsync().ConfigureAwait(false);
+                if (await update.ExecuteNonQueryAsync().ConfigureAwait(false) != 1)
+                    throw new InvalidOperationException("The source desktop session is missing. The move was rolled back.");
             }
             await using var deletePending = DatabaseCore.CreateCommand("DELETE FROM pending_moves WHERE window_id=@source", ("@source", source));
             deletePending.Transaction = transaction;
-            await deletePending.ExecuteNonQueryAsync().ConfigureAwait(false);
+            if (await deletePending.ExecuteNonQueryAsync().ConfigureAwait(false) != 1)
+                throw new InvalidOperationException("The move is no longer pending. The transaction was rolled back.");
             transaction.Commit();
         }
         finally { DatabaseCore.ReleaseWriteLock(); }

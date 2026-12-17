@@ -277,9 +277,8 @@ public static class VirtualDesktopService
         var nonEmpty = new List<string>();
         foreach (var guid in candidates)
         {
-            if (counts.GetValueOrDefault(guid) == 0)
+            if (counts.GetValueOrDefault(guid) == 0 && await SessionStore.TryDeleteEmptySessionAsync(guid).ConfigureAwait(false))
             {
-                await SessionStore.DeleteSessionAndNotesAsync(guid).ConfigureAwait(false);
                 LogService.Info("Auto-deleted empty orphaned session {DesktopGuid}", guid);
             }
             else

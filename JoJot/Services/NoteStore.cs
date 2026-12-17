@@ -22,26 +22,40 @@ public static class NoteStore
     /// Updates a note's content and sets updated_at to now.
     /// </summary>
     public static Task UpdateNoteContentAsync(long noteId, string content) => UpdateWithTimestampAsync(
-        "UPDATE notes SET content = @value, updated_at = @now WHERE id = @id", noteId, content, "UpdateNoteContentAsync");
+        ContentSql, noteId, content, "UpdateNoteContentAsync");
     /// <summary>
     /// Updates a note's custom name. Pass null to clear the name.
     /// </summary>
-    public static Task UpdateNoteNameAsync(long noteId, string? name) => UpdateWithTimestampAsync(
+    public static Task<DateTime> UpdateNoteNameAsync(long noteId, string? name) => UpdateWithTimestampAsync(
         "UPDATE notes SET name = @value, updated_at = @now WHERE id = @id", noteId, name, "UpdateNoteNameAsync");
     /// <summary>
     /// Updates a note's pinned status.
     /// </summary>
-    public static Task UpdateNotePinnedAsync(long noteId, bool pinned) => UpdateWithTimestampAsync(
+    public static Task<DateTime> UpdateNotePinnedAsync(long noteId, bool pinned) => UpdateWithTimestampAsync(
         "UPDATE notes SET pinned = @value, updated_at = @now WHERE id = @id", noteId, pinned, "UpdateNotePinnedAsync");
 
-    private static Task UpdateWithTimestampAsync(string sql, long id, object? value, string operation) =>
-        DatabaseCore.RunOnDbThreadAsync(() => UpdateWithTimestampCoreAsync(sql, id, value, operation));
+    // Only the editor may recover a missing row. Other callers still get an error.
+    internal static Task<long> SaveDraftAsync(long id, string desktop, string? name, string content, bool pinned, int order) =>
+        DatabaseCore.RunOnDbThreadAsync(async () =>
+        {
+            var updated = await UpdateWithTimestampCoreAsync(ContentSql, id, content, "SaveDraftAsync", allowMissing: true).ConfigureAwait(false);
+            return updated.HasValue ? id :
+                await InsertNoteCoreAsync(desktop, name, content, pinned, order, null).ConfigureAwait(false);
+        });
+
+    private const string ContentSql = "UPDATE notes SET content = @value, updated_at = @now WHERE id = @id";
+
+    private static Task<DateTime> UpdateWithTimestampAsync(string sql, long id, object? value, string operation) =>
+        DatabaseCore.RunOnDbThreadAsync(async () => (await UpdateWithTimestampCoreAsync(sql, id, value, operation).ConfigureAwait(false))!.Value);
 
     /// <summary>
     /// Updates a note's file path and name in a single DB round-trip.
     /// </summary>
-    public static Task UpdateNoteFilePathAndNameAsync(long noteId, string? filePath, string? name) =>
-        DatabaseCore.RunOnDbThreadAsync(() => UpdateNoteFilePathAndNameCoreAsync(noteId, filePath, name));
+    public static Task<DateTime> UpdateNoteFilePathAndNameAsync(long noteId, string? filePath, string? name) =>
+        DatabaseCore.RunOnDbThreadAsync(() => UpdateNoteFilePathAndNameCoreAsync(noteId, filePath, name, null));
+
+    internal static Task<DateTime> LinkSavedFileAsync(long noteId, string path, string name, string versionKey, string fingerprint) =>
+        DatabaseCore.RunOnDbThreadAsync(() => UpdateNoteFilePathAndNameCoreAsync(noteId, path, name, (versionKey, fingerprint)));
 
     /// <summary>
     /// Batch-updates sort_order atomically for multiple notes.
@@ -142,12 +156,7 @@ public static class NoteStore
         await DatabaseCore.AcquireWriteLockAsync().ConfigureAwait(false);
         try
         {
-            var now = DatabaseCore.Clock.Now;
-            await using var cmd = DatabaseCore.CreateCommand(
-                "INSERT INTO notes (desktop_guid, name, content, pinned, sort_order, file_path, created_at, updated_at) VALUES (@guid, @name, @content, @pinned, @sortOrder, @filePath, @createdAt, @updatedAt); SELECT last_insert_rowid();",
-                ("@guid", desktopGuid), ("@name", name), ("@content", content), ("@pinned", pinned), ("@sortOrder", sortOrder),
-                ("@filePath", filePath), ("@createdAt", now), ("@updatedAt", now));
-            return Convert.ToInt64(await cmd.ExecuteScalarAsync().ConfigureAwait(false));
+            return await InsertRowAsync(desktopGuid, name, content, pinned, sortOrder, filePath, DatabaseCore.Clock.Now, null).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -160,13 +169,68 @@ public static class NoteStore
         }
     }
 
-    private static async Task UpdateWithTimestampCoreAsync(string sql, long id, object? value, string operation)
+    private static async Task<long> InsertRowAsync(string desktopGuid, string? name, string content, bool pinned,
+        int sortOrder, string? filePath, DateTime now, SqliteTransaction? transaction)
+    {
+        await using var cmd = DatabaseCore.CreateCommand(
+            "INSERT INTO notes (desktop_guid, name, content, pinned, sort_order, file_path, created_at, updated_at) VALUES (@guid, @name, @content, @pinned, @sortOrder, @filePath, @createdAt, @updatedAt); SELECT last_insert_rowid();",
+            ("@guid", desktopGuid), ("@name", name), ("@content", content), ("@pinned", pinned), ("@sortOrder", sortOrder),
+            ("@filePath", filePath), ("@createdAt", now), ("@updatedAt", now));
+        cmd.Transaction = transaction;
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync().ConfigureAwait(false));
+    }
+
+    internal static Task<NoteTab[]> ImportFilesAsync(string desktop, int order,
+        (string Path, string Content, string Fingerprint)[] files, Func<long, string, string> versionKey) =>
+        DatabaseCore.RunOnDbThreadAsync(async () =>
+        {
+            await DatabaseCore.AcquireWriteLockAsync().ConfigureAwait(false);
+            try
+            {
+                var tabs = new NoteTab[files.Length];
+                await using var anchor = DatabaseCore.CreateCommand("SELECT 1");
+                await using var tx = anchor.Connection!.BeginTransaction();
+                for (int i = 0; i < files.Length; i++)
+                {
+                    var (path, content, fingerprint) = files[i];
+                    var now = DatabaseCore.Clock.Now;
+                    var name = System.IO.Path.GetFileName(path);
+                    var id = await InsertRowAsync(desktop, name, content, false, order + i, path, now, tx).ConfigureAwait(false);
+                    await RecordVersionAsync(tx, versionKey(id, path), fingerprint).ConfigureAwait(false);
+                    tabs[i] = new NoteTab
+                    {
+                        Id = id, DesktopGuid = desktop, Name = name, Content = content, SortOrder = order + i,
+                        FilePath = path, CreatedAt = now, UpdatedAt = now,
+                    };
+                }
+                await tx.CommitAsync().ConfigureAwait(false);
+                return tabs;
+            }
+            finally { DatabaseCore.ReleaseWriteLock(); }
+        });
+
+    private static async Task RecordVersionAsync(SqliteTransaction tx, string key, string fingerprint)
+    {
+        await using var record = DatabaseCore.CreateCommand(
+            "INSERT INTO preferences(key,value) VALUES(@key,@hash) ON CONFLICT(key) DO UPDATE SET value=@hash",
+            ("@key", key), ("@hash", fingerprint));
+        record.Transaction = tx;
+        await record.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
+
+    private static async Task<DateTime?> UpdateWithTimestampCoreAsync(string sql, long id, object? value, string operation, bool allowMissing = false)
     {
         await DatabaseCore.AcquireWriteLockAsync().ConfigureAwait(false);
         try
         {
-            await using var cmd = DatabaseCore.CreateCommand(sql, ("@value", value), ("@now", DatabaseCore.Clock.Now), ("@id", id));
-            await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            var now = DatabaseCore.Clock.Now;
+            await using var cmd = DatabaseCore.CreateCommand(sql, ("@value", value), ("@now", now), ("@id", id));
+            if (await cmd.ExecuteNonQueryAsync().ConfigureAwait(false) != 1)
+            {
+                if (allowMissing) return null;
+                throw new InvalidOperationException($"Note {id} no longer exists. Copy your edits before closing.");
+            }
+            return now;
         }
         catch (Exception ex)
         {
@@ -179,14 +243,25 @@ public static class NoteStore
         }
     }
 
-    private static async Task UpdateNoteFilePathAndNameCoreAsync(long noteId, string? filePath, string? name)
+    private static async Task<DateTime> UpdateNoteFilePathAndNameCoreAsync(long noteId, string? filePath, string? name,
+        (string Key, string Hash)? version)
     {
         await DatabaseCore.AcquireWriteLockAsync().ConfigureAwait(false);
         try
         {
-            await using var cmd = DatabaseCore.CreateCommand("UPDATE notes SET file_path = @filePath, name = @name WHERE id = @id",
+            var now = DatabaseCore.Clock.Now;
+            await using var cmd = DatabaseCore.CreateCommand("UPDATE notes SET file_path = @filePath, name = @name, updated_at = @now WHERE id = @id", ("@now", now),
                 ("@filePath", filePath), ("@name", name), ("@id", noteId));
-            await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            await using var tx = version.HasValue ? cmd.Connection!.BeginTransaction() : null;
+            cmd.Transaction = tx;
+            if (await cmd.ExecuteNonQueryAsync().ConfigureAwait(false) != 1)
+                throw new InvalidOperationException($"Note {noteId} no longer exists.");
+            if (version is { } saved && tx is not null)
+            {
+                await RecordVersionAsync(tx, saved.Key, saved.Hash).ConfigureAwait(false);
+                await tx.CommitAsync().ConfigureAwait(false);
+            }
+            return now;
         }
         catch (Exception ex)
         {
@@ -261,7 +336,20 @@ public static class NoteStore
         }
     }
 
-    private static async Task<int> DeleteNotesCoreAsync(long[] snapshot)
+    internal static Task<HashSet<long>> DeleteCleanupNotesAsync(IEnumerable<long> ids, string desktop, DateTime cutoff, bool keepPinned)
+    {
+        long[] snapshot = [.. ids];
+        return DatabaseCore.RunOnDbThreadAsync(async () =>
+        {
+            var removed = new HashSet<long>();
+            await DeleteNotesCoreAsync(snapshot, new CleanupFilter(desktop, cutoff, keepPinned, removed)).ConfigureAwait(false);
+            return removed;
+        });
+    }
+
+    private sealed record CleanupFilter(string Desktop, DateTime Cutoff, bool KeepPinned, HashSet<long> Removed);
+
+    private static async Task<int> DeleteNotesCoreAsync(long[] snapshot, CleanupFilter? cleanup = null)
     {
         if (snapshot.Length == 0) return 0;
         await DatabaseCore.AcquireWriteLockAsync().ConfigureAwait(false);
@@ -277,7 +365,21 @@ public static class NoteStore
                 var parameters = chunk.Select((id, i) => ("@id" + i, (object?)id)).ToArray();
                 await using var cmd = DatabaseCore.CreateCommand(sql, parameters);
                 cmd.Transaction = tx;
-                deleted += await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+                if (cleanup is null)
+                {
+                    deleted += await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+                    continue;
+                }
+
+                // Recheck the preview against committed state, including edits by other windows.
+                cmd.CommandText += " AND desktop_guid=@desktop AND updated_at < @cutoff AND (@keepPinned=0 OR pinned=0) RETURNING id";
+                cmd.Parameters.AddWithValue("@desktop", cleanup.Desktop);
+                cmd.Parameters.AddWithValue("@cutoff", cleanup.Cutoff);
+                cmd.Parameters.AddWithValue("@keepPinned", cleanup.KeepPinned);
+                await using var reader = await cmd.ExecuteReaderAsync().ConfigureAwait(false);
+                while (await reader.ReadAsync().ConfigureAwait(false))
+                    cleanup.Removed.Add(reader.GetInt64(0));
+                deleted = cleanup.Removed.Count;
             }
             await tx.CommitAsync().ConfigureAwait(false);
             return deleted;
@@ -401,7 +503,7 @@ public static class NoteStore
         catch (Exception ex)
         {
             LogService.Error("GetNoteCountsForDesktopsAsync failed ({Count} guids)", snapshot.Length, ex);
-            return [];
+            throw;
         }
     }
 
@@ -410,13 +512,18 @@ public static class NoteStore
         await DatabaseCore.AcquireWriteLockAsync().ConfigureAwait(false);
         try
         {
-            await using var maxCmd = DatabaseCore.CreateCommand("SELECT MAX(sort_order) FROM notes WHERE desktop_guid = @guid", ("@guid", targetGuid));
-            var value = await maxCmd.ExecuteScalarAsync().ConfigureAwait(false);
-            int baseOrder = (value is null or DBNull ? 0 : Convert.ToInt32(value)) + 1;
+            // New tabs use negative orders. Append the entire source range after the target.
+            await using var maxCmd = DatabaseCore.CreateCommand(
+                "SELECT COALESCE((SELECT MAX(sort_order) FROM notes WHERE desktop_guid=@target), 0) + 1 " +
+                "- MIN(0, COALESCE((SELECT MIN(sort_order) FROM notes WHERE desktop_guid=@source), 0))",
+                ("@target", targetGuid), ("@source", sourceGuid));
+            long baseOrder = Convert.ToInt64(await maxCmd.ExecuteScalarAsync().ConfigureAwait(false));
             string sql = preservePins
                 ? "UPDATE notes SET desktop_guid = @target, sort_order = sort_order + @base WHERE desktop_guid = @source"
-                : "UPDATE notes SET desktop_guid = @target, pinned = 0, sort_order = sort_order + @base WHERE desktop_guid = @source";
+                : "UPDATE notes SET desktop_guid = @target, updated_at = CASE WHEN pinned = 1 THEN @now ELSE updated_at END, " +
+                  "pinned = 0, sort_order = sort_order + @base WHERE desktop_guid = @source";
             await using var cmd = DatabaseCore.CreateCommand(sql, ("@target", targetGuid), ("@base", baseOrder), ("@source", sourceGuid));
+            if (!preservePins) cmd.Parameters.AddWithValue("@now", DatabaseCore.Clock.Now);
             int affected = await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
             LogService.Info(preservePins ? "Migrated {Affected} tabs (preserving pins) from {SourceGuid} to {TargetGuid} (base sort_order: {BaseOrder})" : "Migrated {Affected} tabs from {SourceGuid} to {TargetGuid} (base sort_order: {BaseOrder})", affected, sourceGuid, targetGuid, baseOrder);
         }

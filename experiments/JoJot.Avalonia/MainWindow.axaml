@@ -16,24 +16,46 @@
       <StreamGeometry x:Key="UndoGlyph">M6.4,2.5 L2,6.5 L6.4,10.5 L7.4,9.4 L5,7.25 H10.5 A3,3 0 0 1 10.5,13.25 H8 V14.75 H10.5 A4.5,4.5 0 0 0 10.5,5.75 H5 L7.4,3.6 Z</StreamGeometry>
       <StreamGeometry x:Key="RedoGlyph">M9.6,2.5 L14,6.5 L9.6,10.5 L8.6,9.4 L11,7.25 H5.5 A3,3 0 0 0 5.5,13.25 H8 V14.75 H5.5 A4.5,4.5 0 0 1 5.5,5.75 H11 L8.6,3.6 Z</StreamGeometry>
       <StreamGeometry x:Key="CopyGlyph">F0 M2,1 H9.5 V2.5 H3.5 V11 H2 Z M5,4 H11.5 L14,6.5 V15 H5 Z M6.5,5.5 V13.5 H12.5 V7.1 L10.9,5.5 Z</StreamGeometry>
-      <StreamGeometry x:Key="PasteGlyph">F0 M6,1 H10 L11,3 H13.5 V15 H2.5 V3 H5 Z M6.6,2.5 L6,4.5 H10 L9.4,2.5 Z M4,4.5 V13.5 H12 V4.5 H11.5 V6 H4.5 V4.5 Z</StreamGeometry>
-      <StreamGeometry x:Key="CloneGlyph">F0 M2,1 H9.5 V2.5 H3.5 V11 H2 Z M5,4 H11.5 L14,6.5 V15 H5 Z M6.5,5.5 V13.5 H12.5 V7.1 L10.9,5.5 Z M9,7.5 H10 V9 H11.5 V10 H10 V11.5 H9 V10 H7.5 V9 H9 Z</StreamGeometry>
+      <StreamGeometry x:Key="PasteGlyph">F0 M5,1 H11 V3 H13.5 V15 H2.5 V3 H5 Z M4,4.5 V13.5 H12 V4.5 H11 V5.5 H5 V4.5 Z</StreamGeometry>
+      <StreamGeometry x:Key="PinGlyph">M9,1.625 L14.375,7 12.5,7 9,10.5 9,13.5 2.5,7 5.5,7 9,3.5 Z M5.75,10.25 L1.625,14.375</StreamGeometry>
+      <StreamGeometry x:Key="UnpinGlyph">M1.625,1.625 L14.375,14.375 M9,1.625 L14.375,7 12.5,7 11.5,8 8,4.5 9,3.5 Z M2.5,7 L3.5,7 9,12.5 9,13.5 Z M5.75,10.25 L1.625,14.375</StreamGeometry>
+      <StreamGeometry x:Key="CloneGlyph">
+        M5,10 H2.5 V13 Q2.5,13.5 3,13.5 H13 Q13.5,13.5 13.5,13 V10 H11
+        M8,11 V5 M5.5,7.5 L8,5 10.5,7.5
+        M4.5,6 H2.5 V3 Q2.5,2.5 3,2.5 H13 Q13.5,2.5 13.5,3 V6 H11.5
+      </StreamGeometry>
       <StreamGeometry x:Key="SaveGlyph">F0 M1.5,1.5 H11.5 L14.5,4.5 V14.5 H1.5 Z M3,3 V13 H4.5 V8.5 H11.5 V13 H13 V5.1 L10.9,3 H10.5 V6.5 H4.5 V3 Z M6,3 V5 H9 V3 Z M6,10 V13 H10 V10 Z</StreamGeometry>
-      <StreamGeometry x:Key="SaveAsGlyph">F0 M1.5,1.5 H10.5 L13,4 V6 H11.5 V4.6 L9.9,3 H9.5 V6.5 H4.5 V3 H3 V13 H6 V14.5 H1.5 Z M6,3 V5 H8 V3 Z M7.5,11.9 L12.8,6.6 L15,8.8 L9.7,14.1 L7,14.7 Z M8.8,12.6 L8.65,13.05 L9.1,12.9 L13.2,8.8 L12.8,8.4 Z</StreamGeometry>
+      <StreamGeometry x:Key="SaveAsGlyph">F0 M1.5,1.5 H11.5 L14.5,4.5 V14.5 H1.5 Z M3,3 V13 H4.5 V8.5 H11.5 V13 H13 V5.1 L10.9,3 H10.5 V6.5 H4.5 V3 Z M6,3 V5 H9 V3 Z M6,10 V13 H10 V10 Z M16.00,14.40 L15.98,12.08 19.51,5.97 21.54,7.15 18.02,13.26 Z M19.93,5.24 L20.63,4.03 22.67,5.20 21.97,6.41 Z</StreamGeometry>
       <StreamGeometry x:Key="FindGlyph">F0 M6.4,1.25 A5.15,5.15 0 1 0 6.4,11.55 A5.15,5.15 0 1 0 6.4,1.25 Z M6.4,2.75 A3.65,3.65 0 1 1 6.4,10.05 A3.65,3.65 0 1 1 6.4,2.75 Z M10.95,9.9 L15.05,14 L14,15.05 L9.9,10.95 Z</StreamGeometry>
       <StreamGeometry x:Key="DeleteGlyph">F0 M5.5,1.25 H10.5 V2.75 H14 V4.25 H2 V2.75 H5.5 Z M3.25,5.25 H4.75 L5.2,13.25 H10.8 L11.25,5.25 H12.75 L12.2,14.75 H3.8 Z M6.2,6 H7.4 V11.75 H6.2 Z M8.6,6 H9.8 V11.75 H8.6 Z</StreamGeometry>
     </ResourceDictionary>
   </Window.Resources>
   <Window.Styles>
+    <Style Selector="Path.noteGlyph">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
+      <Setter Property="StrokeThickness" Value="1.25" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="Data" Value="{StaticResource PinGlyph}" />
+    </Style>
+    <Style Selector="Button.pinnedAction Path.noteGlyph, Button.pinned Path.noteGlyph">
+      <Setter Property="Fill" Value="{Binding $parent[Button].Foreground}" />
+    </Style>
+    <Style Selector="Button.pinned:pointerover Path.noteGlyph, Button.pinnedAction:pointerover Path.noteGlyph">
+      <Setter Property="Data" Value="{StaticResource UnpinGlyph}" />
+    </Style>
     <StyleInclude Source="JoJotStyles.axaml" />
   </Window.Styles>
 
   <Grid>
-    <Grid x:Name="WorkArea" IsEnabled="False" RowDefinitions="Auto,*">
+    <Grid x:Name="WorkArea" IsEnabled="False" RowDefinitions="Auto,*,Auto">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="220" MinWidth="120" MaxWidth="400" />
         <ColumnDefinition Width="4" />
         <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
       <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource c-sidebar-bg}" IsHitTestVisible="False" />
       <Border MinHeight="49" Padding="6,8,6,9" VerticalAlignment="Top">
@@ -81,7 +103,7 @@
                     <Button DockPanel.Dock="Left" Classes="iconButton rowAction pinnedAction"
                             IsVisible="{Binding Pinned}"
                             ToolTip.Tip="{Binding UnpinTooltip}" Click="OnRowPin">
-                              <PathIcon Width="14" Height="14" Data="M8,1 L13,6 L12,7 L11,6 L8,9 L8,11 L7,12 L5,10 L2,13 L1,12 L4,9 L2,7 L3,6 H5 L8,3 L7,2 Z" />
+                              <Path Classes="noteGlyph" />
                             </Button>
                     <Button DockPanel.Dock="Right" Classes="iconButton rowAction closeAction"
                             ToolTip.Tip="{Binding DeleteTooltip}" Click="OnRowClose">
@@ -90,7 +112,7 @@
                     <Button DockPanel.Dock="Right" Classes="iconButton rowAction hiddenAction"
                             Classes.unpinnedAction="{Binding !Pinned}"
                             ToolTip.Tip="{Binding PinTooltip}" Click="OnRowPin">
-                              <PathIcon Width="14" Height="14" Data="M8,1 L13,6 L12,7 L11,6 L8,9 L8,11 L7,12 L5,10 L2,13 L1,12 L4,9 L2,7 L3,6 H5 L8,3 L7,2 Z" />
+                              <Path Classes="noteGlyph" />
                             </Button>
                     <DockPanel ToolTip.Tip="{Binding FilePath}">
                       <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Margin="0,0,4,0" VerticalAlignment="Center"
@@ -119,7 +141,7 @@
       <Border x:Name="TabDividerLine" Grid.RowSpan="2" Grid.Column="1" Width="1" Background="{DynamicResource c-border}" IsHitTestVisible="False" />
       <GridSplitter x:Name="TabSplitter" Grid.Row="1" Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
                     MinWidth="0" Background="Transparent" />
-      <Border x:Name="EditorToolbar" Grid.Column="2" Padding="12,9,12,10"
+      <Border x:Name="EditorToolbar" Grid.Column="2" Grid.ColumnSpan="2" Padding="12,9,12,10"
               Background="{DynamicResource c-sidebar-bg}" ClipToBounds="True">
         <DockPanel>
           <Button x:Name="DeleteButton" DockPanel.Dock="Right" Classes="iconButton toolbarDelete" Click="OnDelete">
@@ -141,17 +163,17 @@
             </Button>
             <Border Classes="toolbarSeparator" />
             <Button x:Name="PinButton" Classes="iconButton" Click="OnPin">
-              <PathIcon Width="14" Height="14" />
+              <Path Classes="noteGlyph" />
             </Button>
             <Button x:Name="CloneButton" Classes="iconButton" Click="OnClone">
-              <PathIcon Width="14" Height="14" Data="{StaticResource CloneGlyph}" />
+              <Path Classes="noteGlyph" Data="{StaticResource CloneGlyph}" />
             </Button>
             <Border Classes="toolbarSeparator" />
             <Button x:Name="SaveButton" Classes="iconButton" Click="OnSave">
               <PathIcon Width="14" Height="14" Data="{StaticResource SaveGlyph}" />
             </Button>
             <Button x:Name="SaveAsButton" Classes="iconButton" Click="OnSaveAs" IsVisible="False">
-              <PathIcon Width="14" Height="14" Data="{StaticResource SaveAsGlyph}" />
+              <PathIcon Width="21" Height="14" Data="{StaticResource SaveAsGlyph}" />
             </Button>
             <Border Classes="toolbarSeparator" />
             <Button x:Name="FindButton" Classes="iconButton" Click="OnFind">
@@ -160,18 +182,17 @@
           </WrapPanel>
         </DockPanel>
       </Border>
-      <Grid Grid.Row="1" Grid.Column="2" ColumnDefinitions="*,Auto" ClipToBounds="True">
-        <Grid>
+      <Grid Grid.Row="1" Grid.Column="2" ClipToBounds="True">
           <TextBox x:Name="Editor" Classes="noteEditor" FontFamily="Consolas" FontSize="13"
                    AcceptsReturn="True" AcceptsTab="True" IsUndoEnabled="False"
                    IsInactiveSelectionHighlightEnabled="True" ClearSelectionOnLostFocus="False"
                    TextWrapping="Wrap" VerticalContentAlignment="Top"
                    ScrollViewer.VerticalScrollBarVisibility="Auto" TextChanged="OnEditorChanged"
                    AutomationProperties.Name="Note editor" />
-          <Border x:Name="ToastHost" IsVisible="False" VerticalAlignment="Bottom" Height="36" ZIndex="10"
+          <Border x:Name="ToastHost" IsVisible="False" VerticalAlignment="Bottom" MinHeight="36" ZIndex="10"
                   Background="{DynamicResource c-toast-bg}" Padding="12,0">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-              <TextBlock x:Name="ToastText" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+              <TextBlock x:Name="ToastText" TextWrapping="Wrap" VerticalAlignment="Center"
                          Foreground="{DynamicResource c-toast-fg}" />
               <Button x:Name="UndoToastButton" Grid.Column="1" Classes="toastUndo" Content="Undo" Click="OnUndoToast" />
               <Button Grid.Column="2" Classes="iconButton toastClose"
@@ -180,11 +201,10 @@
                       </Button>
             </Grid>
           </Border>
-        </Grid>
-        <Border x:Name="FindHost" Grid.Column="1" IsVisible="False" Width="280"
-                Background="{DynamicResource c-win-bg}" BorderBrush="{DynamicResource c-border}" BorderThickness="1,0,0,0" />
       </Grid>
-      <Border x:Name="HeaderDividerLine" Grid.ColumnSpan="3" Height="1" VerticalAlignment="Bottom"
+      <Border x:Name="FindHost" Grid.Row="1" Grid.Column="3" IsVisible="False" Width="280"
+              Background="{DynamicResource c-win-bg}" BorderBrush="{DynamicResource c-border}" BorderThickness="1,0,0,0" />
+      <Border x:Name="HeaderDividerLine" Grid.ColumnSpan="4" Height="1" VerticalAlignment="Bottom"
               Background="{DynamicResource c-border}" IsHitTestVisible="False" />
     </Grid>
     <Border x:Name="FileDropHost" IsVisible="False" IsHitTestVisible="False" Background="{DynamicResource c-overlay-bg}">
@@ -200,7 +220,7 @@
     </Border>
     <Border x:Name="HelpScrim" IsVisible="False" Background="{DynamicResource c-overlay-bg}" />
     <Border x:Name="PanelHost" IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Stretch" />
-    <TextBlock x:Name="Status" Padding="10,4" Text="Opening notes…" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+    <TextBlock x:Name="Status" Padding="10,4" Text="Opening notes…" HorizontalAlignment="Right" VerticalAlignment="Top"
                Background="{DynamicResource c-sidebar-bg}" Foreground="{DynamicResource c-text-muted}" TextWrapping="Wrap" />
   </Grid>
 </Window>

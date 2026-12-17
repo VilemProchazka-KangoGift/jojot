@@ -10,6 +10,13 @@ public class FindEngineTests
     // ─── FindAllMatches ──────────────────────────────────────────
 
     [Fact]
+    public void WholeWord_RejectedCandidateCanOverlapValidMatch()
+    {
+        MainWindowViewModel.FindAllMatches("xa.a.a", "a.a", wholeWord: true).Should().Equal([3]);
+        MainWindowViewModel.ReplaceAll("xa.a.a", "a.a", "Z", wholeWord: true).Should().Be(("xa.Z", 1));
+    }
+
+    [Fact]
     public void FindAllMatches_SingleMatch()
     {
         var result = MainWindowViewModel.FindAllMatches("hello world", "world");

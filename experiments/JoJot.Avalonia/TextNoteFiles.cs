@@ -1,4 +1,5 @@
 using System.Text;
+using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using JoJot.Resources;
@@ -19,6 +20,15 @@ internal static partial class TextNoteFiles
     private static readonly Encoding Windows1250 = Legacy(1250);
     private static readonly Encoding Windows1252 = Legacy(1252);
 
+    internal static string EncodingKey(string path)
+    {
+        var full = Path.GetFullPath(path);
+        // Keep existing Windows preferences. Old case-folded Unix hints are ambiguous.
+        var key = OperatingSystem.IsWindows() ? full.ToUpperInvariant() : full;
+        var prefix = OperatingSystem.IsWindows() ? "file_encoding_" : "file_encoding_exact_";
+        return prefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
+    }
+
     internal static Encoding? GetLegacyEncoding(int codePage) => codePage switch
     {
         1250 => Windows1250,
@@ -35,31 +45,69 @@ internal static partial class TextNoteFiles
     }
 
     internal sealed class FileTooLargeException(string message) : IOException(message);
+    internal sealed class SaveConflictException() : IOException("The destination changed during save. Please retry.");
     internal sealed record Document(string Content, Encoding Encoding);
 
-    internal static async Task<Document> ReadAsync(string path, int limit = ImportLimit, Encoding? preferred = null)
+    internal static string Fingerprint(string content, Encoding encoding)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(encoding.GetPreamble());
+        hash.AppendData(encoding.GetBytes(content));
+        var digest = Convert.ToHexString(hash.GetHashAndReset());
+        return GetLegacyEncoding(encoding.CodePage) is null ? digest : $"{digest}:{encoding.CodePage}";
+    }
+
+    // Some legacy byte sequences are also valid UTF-8. Trust the per-note code
+    // page only for the exact bytes we imported or wrote.
+    private static Encoding? VerifiedLegacy(string? version, string? digest) =>
+        version is { Length: 69 } && version[64] == ':' && version[..64] == digest &&
+        int.TryParse(version.AsSpan(65), out var codePage) ? GetLegacyEncoding(codePage) : null;
+
+    internal static async Task<Document> ReadAsync(string path, int limit = ImportLimit, Encoding? preferred = null,
+        string? version = null)
     {
         await using var file = Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return await ReadAsync(file, path, limit, preferred).ConfigureAwait(false);
+        return Detect(await ReadBytesAsync(file, path, limit).ConfigureAwait(false), path, preferred, version);
     }
 
     internal static async Task<Encoding> WriteAsync(string path, string content, Encoding fallback, int inspectionLimit,
-        Encoding? preferred = null, Action? beforeCommit = null)
+        Encoding? preferred = null, Action? beforeCommit = null, string? expectedFingerprint = null, Action? beforeReplace = null,
+        bool allowNewFileUtf8 = false, string? encodingVersion = null)
     {
         path = Path.GetFullPath(path);
         await using var original = OpenExisting(path);
         var identity = original is null ? default : GetIdentity(original);
         UnixFileMode? unixMode = !OperatingSystem.IsWindows() && original is not null
             ? File.GetUnixFileMode(path) : null;
-        var encoding = original is { Length: > 0 }
-            ? (await ReadAsync(original, path, inspectionLimit, preferred).ConfigureAwait(false)).Encoding
-            : fallback;
-        var bytes = encoding.GetBytes(content);
+        // Compare the exact bytes on the handle used for the replacement check. Only
+        // an explicit Save As (with the picker overwrite prompt) may omit the baseline.
+        var initial = original is null ? null : await HashFileAsync(original).ConfigureAwait(false);
+        var verified = VerifiedLegacy(expectedFingerprint, initial);
+        if (verified is null && expectedFingerprint is not null && initial != expectedFingerprint)
+            throw new SaveConflictException();
+        verified ??= VerifiedLegacy(encodingVersion, initial);
+        var encoding = verified ?? fallback;
+        if (verified is null && original is { Length: > 0 })
+        {
+            original.Position = 0;
+            encoding = original.Length <= Math.Min(inspectionLimit, ImportLimit)
+                ? Detect(await ReadBytesAsync(original, path, inspectionLimit).ConfigureAwait(false), path, preferred).Encoding
+                : await DetectLargeFileAsync(original, path, preferred).ConfigureAwait(false);
+        }
+        byte[] bytes;
+        try { bytes = encoding.GetBytes(content); }
+        catch (EncoderFallbackException) when (allowNewFileUtf8 && original is null && GetLegacyEncoding(encoding.CodePage) is not null)
+        {
+            // Save As to a new file can represent the complete draft without
+            // changing an existing file's encoding or replacing characters.
+            encoding = DefaultEncoding;
+            bytes = encoding.GetBytes(content);
+        }
         var stagingPath = Path.Combine(Path.GetDirectoryName(path)!, $".jojot-{Guid.NewGuid():N}.tmp");
         var created = false;
         try
         {
-            await using (var staging = Open(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            await using (var staging = CreateStagingFile(stagingPath, unixMode.HasValue))
             {
                 created = true;
                 await staging.WriteAsync(encoding.GetPreamble()).ConfigureAwait(false);
@@ -78,11 +126,27 @@ internal static partial class TextNoteFiles
                 if (current is null || GetIdentity(current) != identity)
                     throw new IOException($"The destination changed while saving {Path.GetFileName(path)}.");
 
-                // Windows replacement requires write sharing. Check while both handles
-                // still exclude writers, then release them immediately before replacement.
+                if (await HashFileAsync(current).ConfigureAwait(false) != initial)
+                    throw new SaveConflictException();
+
+                // Release Windows handles for replacement, then verify the displaced
+                // bytes so a last-moment change remains recoverable.
                 current.Dispose();
                 original.Dispose();
-                File.Replace(stagingPath, path, destinationBackupFileName: null);
+                var backup = stagingPath + ".bak";
+                beforeReplace?.Invoke();
+                File.Replace(stagingPath, path, backup);
+                try
+                {
+                    await using var displaced = Open(backup, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    if (await HashFileAsync(displaced).ConfigureAwait(false) != initial)
+                        throw new SaveConflictException();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    throw new IOException($"Saved, but the previous file could not be verified. Recovery copy: {backup}", ex);
+                }
+                File.Delete(backup);
             }
             return encoding;
         }
@@ -98,6 +162,53 @@ internal static partial class TextNoteFiles
             }
         }
     }
+
+    private static async Task<string> HashFileAsync(FileStream file) =>
+        Convert.ToHexString(await SHA256.HashDataAsync(file).ConfigureAwait(false));
+
+    // The import limit bounds allocations, not the size of an existing save target.
+    private static async Task<Encoding> DetectLargeFileAsync(FileStream file, string path, Encoding? preferred)
+    {
+        var prefix = new byte[(int)Math.Min(4, file.Length)];
+        await file.ReadExactlyAsync(prefix).ConfigureAwait(false);
+        var bom = Array.Find(BomEncodings, e => prefix.AsSpan().StartsWith(e.GetPreamble()));
+        var buffer = new char[8192];
+        async Task<int?> InspectAsync(Encoding encoding, string distinctive = "")
+        {
+            file.Position = bom?.GetPreamble().Length ?? 0;
+            using var reader = new StreamReader(file, encoding, false, 8192, leaveOpen: true);
+            int score = 0;
+            try
+            {
+                int count;
+                while ((count = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) > 0)
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        var c = buffer[i];
+                        if (IsBinaryControl(c)) return null;
+                        if (distinctive.Contains(c)) score++;
+                        if (encoding == Utf8 && c >= 128) score = 1;
+                    }
+                }
+                return score;
+            }
+            catch (DecoderFallbackException) { return null; }
+        }
+
+        if (bom is not null)
+            return await InspectAsync(bom).ConfigureAwait(false) is null ? throw BinaryFile(path) : bom;
+        var utf8 = await InspectAsync(Utf8).ConfigureAwait(false);
+        if (utf8.HasValue && (preferred is null || utf8 > 0)) return Utf8;
+        if (preferred is not null && await InspectAsync(preferred).ConfigureAwait(false) is not null) return preferred;
+        var central = await InspectAsync(Windows1250, "ąĄćĆęĘłŁńŃőŐřŘśŚťŤůŮűŰźŹżŻ").ConfigureAwait(false);
+        var western = await InspectAsync(Windows1252, "œŒÿŸ").ConfigureAwait(false);
+        if (western.HasValue && (!central.HasValue || western > central)) return Windows1252;
+        return central.HasValue ? Windows1250 : throw BinaryFile(path);
+    }
+
+    private static bool IsBinaryControl(char c) =>
+        char.IsControl(c) && c is not ('\t' or '\n' or '\r' or '\f' or '\v' or '\u001b');
 
     private static FileStream? OpenExisting(string path)
     {
@@ -145,20 +256,31 @@ internal static partial class TextNoteFiles
     [LibraryImport("libc", EntryPoint = "fstat", SetLastError = true)]
     private static unsafe partial int FStat(int file, byte* stat);
 
+    internal static FileStream CreateStagingFile(string path, bool replacing)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+            Options = FileOptions.Asynchronous,
+        };
+        if (replacing && !OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        return new FileStream(path, options);
+    }
+
     private static FileStream Open(string path, FileMode mode, FileAccess access, FileShare share) =>
         new(path, mode, access, share, bufferSize: 4096, useAsync: true);
 
     internal static async Task<(Document Current, Document? Corrected)> ReadLegacyCorrectionAsync(
-        string path, int limit, Encoding? preferred, Encoding requested)
+        string path, int limit, Encoding? preferred, Encoding requested, string? version = null)
     {
         await using var file = Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         var bytes = await ReadBytesAsync(file, path, limit).ConfigureAwait(false);
-        var current = Detect(bytes, path, preferred);
+        var current = Detect(bytes, path, preferred, version);
         return (current, GetLegacyEncoding(current.Encoding.CodePage) is null ? null : Decode(bytes, 0, requested, path));
     }
-
-    private static async Task<Document> ReadAsync(FileStream file, string path, int limit, Encoding? preferred) =>
-        Detect(await ReadBytesAsync(file, path, limit).ConfigureAwait(false), path, preferred);
 
     private static async Task<byte[]> ReadBytesAsync(FileStream file, string path, int limit)
     {
@@ -170,8 +292,10 @@ internal static partial class TextNoteFiles
         return bytes;
     }
 
-    private static Document Detect(byte[] bytes, string path, Encoding? preferred)
+    private static Document Detect(byte[] bytes, string path, Encoding? preferred, string? version = null)
     {
+        if (version is { Length: 69 } && VerifiedLegacy(version, Convert.ToHexString(SHA256.HashData(bytes))) is { } known)
+            return Decode(bytes, 0, known, path);
         foreach (var encoding in BomEncodings)
         {
             var preamble = encoding.GetPreamble();
@@ -212,7 +336,7 @@ internal static partial class TextNoteFiles
             return null;
         }
         foreach (var character in text)
-            if (char.IsControl(character) && character is not ('\t' or '\n' or '\r' or '\f' or '\v' or '\u001b'))
+            if (IsBinaryControl(character))
                 return null;
         return text;
     }

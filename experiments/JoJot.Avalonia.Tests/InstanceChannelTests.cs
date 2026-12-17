@@ -1,3 +1,4 @@
+using JoJot.AvaloniaExperiment;
 using JoJot.AvaloniaExperiment.Platform;
 using JoJot.Models;
 using System.IO.Pipes;
@@ -7,6 +8,44 @@ namespace JoJot.Avalonia.Tests;
 
 public sealed class InstanceChannelTests
 {
+    [Fact]
+    public async Task SessionEndVetoesAcceptedCommandsAwaitingDispatch()
+    {
+        var pending = new Queue<IpcMessage>();
+        pending.Enqueue(new NewTabCommand("pending draft"));
+        Assert.False(await ExperimentApp.CanStopDispatchAsync(null, pending));
+        Assert.Equal("pending draft", Assert.IsType<NewTabCommand>(pending.Dequeue()).InitialContent);
+        Assert.True(await ExperimentApp.CanStopDispatchAsync(null, pending));
+    }
+
+    [Fact]
+    public void ExitDrainsConnectedRequestsAndCanResumeListening()
+    {
+        var directory = Directory.CreateTempSubdirectory("JoJot-exit-");
+        try
+        {
+            using var primary = new InstanceChannel(directory.FullName);
+            using var secondary = new InstanceChannel(directory.FullName);
+            using var first = new ManualResetEventSlim();
+            using var second = new ManualResetEventSlim();
+            primary.Start(message =>
+            {
+                if (message is NewTabCommand) first.Set();
+                else second.Set();
+            });
+            Assert.Equal(InstanceChannel.SendResult.Delivered, secondary.Send(new NewTabCommand()));
+            // The thread that owns the Windows mutex must also dispose it.
+            var pause = primary.PauseAsync();
+            Assert.True(SpinWait.SpinUntil(() => pause.IsCompleted, TimeSpan.FromSeconds(5)));
+            Assert.True(pause.IsCompletedSuccessfully);
+            Assert.True(first.IsSet);
+            primary.Resume();
+            Assert.Equal(InstanceChannel.SendResult.Delivered, secondary.Send(new ShowDesktopCommand("default")));
+            Assert.True(second.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     [Fact]
     public void Connected_pipe_identifies_the_actual_server_process()
     {

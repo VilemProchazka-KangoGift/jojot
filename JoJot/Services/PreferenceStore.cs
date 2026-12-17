@@ -18,7 +18,7 @@ public static class PreferenceStore
 
     private static async Task<IReadOnlyDictionary<string, string>> InitializeCacheCoreAsync(CancellationToken ct = default)
     {
-        await using var cmd = DatabaseCore.CreateCommand("SELECT key, value FROM preferences;");
+        await using var cmd = DatabaseCore.CreateCommand("SELECT key, value FROM preferences WHERE key NOT GLOB 'file_version_*';");
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         var all = new Dictionary<string, string>();
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -57,6 +57,9 @@ public static class PreferenceStore
     /// </summary>
     public static Task<string?> GetPreferenceAsync(string key, CancellationToken ct = default)
     {
+        // File versions follow note lifetime via SQLite triggers and never belong in the UI cache.
+        if (key.StartsWith("file_version_", StringComparison.Ordinal))
+            return DatabaseCore.RunOnDbThreadAsync(() => GetPreferenceCoreAsync(key, ct));
         // Cache hit: answered synchronously on the caller's thread (no DB hop, no thread switch).
         lock (_cacheLock)
         {
@@ -96,6 +99,7 @@ public static class PreferenceStore
                 "INSERT INTO preferences (key, value) VALUES (@key, @value) ON CONFLICT(key) DO UPDATE SET value=@value;",
                 ("@key", key), ("@value", value));
             await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            if (key.StartsWith("file_version_", StringComparison.Ordinal)) return;
             lock (_cacheLock)
             {
                 if (_cache is not null)

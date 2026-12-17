@@ -13,7 +13,7 @@ internal static unsafe partial class VirtualDesktop
     private static IReadOnlyList<Desktop> EnumerateDesktops()
     {
         if (!OperatingSystem.IsWindows() || Environment.OSVersion.Version.Build < 22621)
-            return [new Desktop("default", "", 0)];
+            return [];
         var iid = Environment.OSVersion.Version.Build >= 26100
             ? new Guid("53F5CA0B-158F-4124-900C-057158060B27")
             : new Guid("B2F925B9-5A0F-4D2E-9F4D-2B1507593C10");
@@ -24,20 +24,20 @@ internal static unsafe partial class VirtualDesktop
             var clsid = Shell;
             var providerIid = ServiceProvider;
             if (CoCreateInstance(&clsid, 0, 21, &providerIid, &provider) < 0 || provider == 0)
-                return [new Desktop("default", "", 0)];
+                return [];
             var service = ManagerService;
             var query = (delegate* unmanaged[Stdcall]<nint, Guid*, Guid*, nint*, int>)(*(nint**)provider)[3];
             if (query(provider, &service, &iid, &manager) < 0 || manager == 0)
-                return [new Desktop("default", "", 0)];
+                return [];
             var getDesktops = (delegate* unmanaged[Stdcall]<nint, nint*, int>)(*(nint**)manager)[7];
             if (getDesktops(manager, &array) < 0 || array == 0)
-                return [new Desktop("default", "", 0)];
+                return [];
             var arrayVtable = *(nint**)array;
             var getCount = (delegate* unmanaged[Stdcall]<nint, uint*, int>)arrayVtable[3];
             var getAt = (delegate* unmanaged[Stdcall]<nint, uint, Guid*, nint*, int>)arrayVtable[4];
             uint count = 0;
             if (getCount(array, &count) < 0 || count > 1024)
-                return [new Desktop("default", "", 0)];
+                return [];
             var result = new List<Desktop>();
             for (uint index = 0; index < count; index++)
             {
@@ -54,7 +54,7 @@ internal static unsafe partial class VirtualDesktop
                 }
                 finally { Release(desktop); }
             }
-            return result.Count == 0 ? [new Desktop("default", "", 0)] : result;
+            return CompleteWindowsList(result, count);
         }
         finally
         {
@@ -64,6 +64,11 @@ internal static unsafe partial class VirtualDesktop
             if (initialized) CoUninitialize();
         }
     }
+
+    // A missing COM item cannot establish that its session is orphaned.
+    internal static IReadOnlyList<Desktop> CompleteWindowsList(IReadOnlyList<Desktop> items, uint count) =>
+        items.Count == count && items.Select(item => item.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() == count
+            ? items : [];
 
     internal static string GetCurrentDesktopOrDefault()
     {
@@ -108,8 +113,14 @@ internal static unsafe partial class VirtualDesktop
 
     internal sealed record Desktop(string Id, string Name, int Index);
 
+    // A real one-workspace X11 result also uses the "default" key. Keep
+    // lost EWMH access distinct from that result during topology refreshes.
+    internal static IReadOnlyList<Desktop> GetSessionDesktops() =>
+        OperatingSystem.IsLinux() ? X11Workspaces.Read()?.Desktops ?? [] :
+        OperatingSystem.IsWindows() ? EnumerateDesktops() : [new Desktop("default", "", 0)];
+
     internal static IReadOnlyList<Desktop> GetDesktops() =>
-        (OperatingSystem.IsLinux() ? X11Workspaces.Read()?.Desktops : null) ?? EnumerateDesktops();
+        GetSessionDesktops() is { Count: > 0 } live ? live : [new Desktop("default", "", 0)];
     internal static IReadOnlyList<string> GetDesktopIds() => GetDesktops().Select(d => d.Id).ToArray();
 
     private static string GetName(nint desktop, Guid id)

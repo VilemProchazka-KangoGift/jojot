@@ -8,6 +8,58 @@ namespace JoJot.Services;
 /// </summary>
 public static class SessionStore
 {
+    // Windows returns lowercase D-format GUIDs. Older databases may have stored
+    // mixed case, while the SQLite indexes treat those strings as different keys.
+    internal static string CanonicalDesktop(string key) =>
+        Guid.TryParseExact(key, "D", out var guid) ? guid.ToString("D") : key;
+
+    internal static Task NormalizeDesktopKeysAsync() => DatabaseCore.RunOnDbThreadAsync(async () =>
+    {
+        await DatabaseCore.AcquireWriteLockAsync().ConfigureAwait(false);
+        try
+        {
+            await using var scan = DatabaseCore.CreateCommand("""
+                SELECT desktop_guid FROM app_state WHERE desktop_guid GLOB '*[A-F]*'
+                UNION SELECT desktop_guid FROM notes WHERE desktop_guid GLOB '*[A-F]*'
+                """);
+            var aliases = new List<(string Old, string Key)>();
+            await using (var rows = await scan.ExecuteReaderAsync().ConfigureAwait(false))
+            {
+                while (await rows.ReadAsync().ConfigureAwait(false))
+                {
+                    var old = rows.GetString(0);
+                    var key = CanonicalDesktop(old);
+                    if (old != key) aliases.Add((old, key));
+                }
+            }
+            // Older clients could move the notes before creating the destination
+            // session. Keep those notes discoverable after pending review ends.
+            await using var repair = DatabaseCore.CreateCommand("""
+                INSERT INTO app_state(desktop_guid)
+                SELECT DISTINCT n.desktop_guid FROM notes n
+                WHERE NOT EXISTS (SELECT 1 FROM app_state s WHERE s.desktop_guid = n.desktop_guid)
+                """);
+            await using var tx = scan.Connection!.BeginTransaction();
+            foreach (var (old, key) in aliases)
+            {
+                // In a collision keep the canonical window settings and all notes.
+                await using var update = DatabaseCore.CreateCommand("""
+                    UPDATE notes SET desktop_guid=@key WHERE desktop_guid=@old;
+                    UPDATE app_state SET desktop_guid=@key WHERE desktop_guid=@old
+                        AND NOT EXISTS (SELECT 1 FROM app_state WHERE desktop_guid=@key);
+                    DELETE FROM app_state WHERE desktop_guid=@old
+                        AND EXISTS (SELECT 1 FROM app_state WHERE desktop_guid=@key);
+                    """, ("@old", old), ("@key", key));
+                update.Transaction = tx;
+                await update.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+            repair.Transaction = tx;
+            await repair.ExecuteNonQueryAsync().ConfigureAwait(false);
+            await tx.CommitAsync().ConfigureAwait(false);
+        }
+        finally { DatabaseCore.ReleaseWriteLock(); }
+    });
+
     /// <summary>
     /// Returns all desktop sessions from app_state.
     /// </summary>
@@ -294,6 +346,23 @@ public static class SessionStore
     /// </summary>
     public static Task DeleteSessionAndNotesAsync(string desktopGuid) =>
         DatabaseCore.RunOnDbThreadAsync(() => DeleteSessionAndNotesCoreAsync(desktopGuid));
+
+    // Automatic pruning must never delete notes, even if a note arrived after counting.
+    internal static Task<bool> TryDeleteEmptySessionAsync(string guid) =>
+        DatabaseCore.RunOnDbThreadAsync(() => TryDeleteEmptySessionCoreAsync(guid));
+
+    private static async Task<bool> TryDeleteEmptySessionCoreAsync(string guid)
+    {
+        await DatabaseCore.AcquireWriteLockAsync().ConfigureAwait(false);
+        try
+        {
+            await using var cmd = DatabaseCore.CreateCommand(
+                "DELETE FROM app_state WHERE desktop_guid=@guid AND NOT EXISTS (SELECT 1 FROM notes WHERE desktop_guid=@guid)",
+                ("@guid", guid));
+            return await cmd.ExecuteNonQueryAsync().ConfigureAwait(false) == 1;
+        }
+        finally { DatabaseCore.ReleaseWriteLock(); }
+    }
 
     private static async Task DeleteSessionAndNotesCoreAsync(string desktopGuid)
     {

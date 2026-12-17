@@ -88,14 +88,14 @@ public sealed class NoteStoreSqlTests : IAsyncLifetime
             clock.Advance(TimeSpan.FromMinutes(1));
             await NoteStore.UpdateNotePinnedAsync(id, true);
             Assert.Equal(("name'--", "content'--", true, "old-path", clock.Now), await ReadAsync(id));
-            var lastUpdated = clock.Now;
             clock.Advance(TimeSpan.FromMinutes(1));
-            await NoteStore.UpdateNoteFilePathAndNameAsync(id, "path'--", null);
+            var lastUpdated = await NoteStore.UpdateNoteFilePathAndNameAsync(id, "path'--", null);
+            Assert.Equal(clock.Now, lastUpdated);
             Assert.Equal(((string?)null, "content'--", true, "path'--", lastUpdated), await ReadAsync(id));
-            await NoteStore.UpdateNoteContentAsync(-1, "wrong");
-            await NoteStore.UpdateNoteNameAsync(-1, "wrong");
-            await NoteStore.UpdateNotePinnedAsync(-1, true);
-            await NoteStore.UpdateNoteFilePathAndNameAsync(-1, "wrong", "wrong");
+            await Assert.ThrowsAsync<InvalidOperationException>(() => NoteStore.UpdateNoteContentAsync(-1, "wrong"));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => NoteStore.UpdateNoteNameAsync(-1, "wrong"));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => NoteStore.UpdateNotePinnedAsync(-1, true));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => NoteStore.UpdateNoteFilePathAndNameAsync(-1, "wrong", "wrong"));
             Assert.Equal(unchanged, await ReadAsync(other));
         }
         finally

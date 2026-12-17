@@ -14,7 +14,9 @@ internal sealed partial class InstanceChannel : IDisposable
     private readonly Mutex? _mutex;
     private readonly string _pipeName;
     private readonly string _ownerPath;
-    private readonly CancellationTokenSource _stop = new();
+    private CancellationTokenSource _stop = new();
+    private Action<IpcMessage>? _command;
+    private bool _production;
     private Task? _server;
     private FileStream? _ownerFile;
     public bool IsPrimary { get; private set; }
@@ -79,9 +81,27 @@ internal sealed partial class InstanceChannel : IDisposable
 
     public void Start(Action<IpcMessage> command, bool production = false)
     {
+        _command = command;
+        _production = production;
         _server = production
             ? Task.WhenAll(ListenAsync(_pipeName, command), ListenAsync(LegacyPipeName(), command))
             : ListenAsync(_pipeName, command);
+    }
+
+    // Stop accepting new clients but allow an already connected writer to
+    // finish. Windows clients can return as soon as their write succeeds.
+    internal async Task PauseAsync()
+    {
+        _stop.Cancel();
+        if (_server is not null) await _server.ConfigureAwait(false);
+    }
+
+    internal void Resume()
+    {
+        if (!_stop.IsCancellationRequested || _command is null) return;
+        _stop.Dispose();
+        _stop = new CancellationTokenSource();
+        Start(_command, _production);
     }
 
     private static string LegacyPipeName()
@@ -103,7 +123,7 @@ internal sealed partial class InstanceChannel : IDisposable
                         PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                     await pipe.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false);
                     using var reader = new StreamReader(pipe);
-                    using var readDeadline = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+                    using var readDeadline = new CancellationTokenSource();
                     readDeadline.CancelAfter(TimeSpan.FromSeconds(2));
                     var line = await reader.ReadLineAsync(readDeadline.Token).ConfigureAwait(false);
                     if (line is not null && JsonSerializer.Deserialize(line, IpcMessageContext.Default.IpcMessage) is { } message)

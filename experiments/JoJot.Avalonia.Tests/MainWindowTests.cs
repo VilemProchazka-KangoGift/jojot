@@ -25,8 +25,96 @@ public sealed class TestAppBuilder
         AppBuilder.Configure<ExperimentApp>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
 }
 
-public sealed class MainWindowTests
+public sealed partial class MainWindowTests
 {
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ToolbarPinKeepsSidebarHeaderAndScrollbarStableWhileSaving(bool dark)
+    {
+        await using var fixture = new WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        for (var i = 0; i < 24; i++)
+            await NoteStore.InsertNoteAsync(window.DesktopGuid, $"Note {i}", "", false, i + 1);
+        await window.ReloadNotesAsync();
+        window.UpdateLayout();
+        var bar = Find<ListBox>(window, "NoteList").GetVisualDescendants().OfType<ScrollBar>()
+            .Single(b => b.Name == "PART_VerticalScrollBar");
+        Assert.True(bar.IsVisible);
+        var thumb = bar.GetVisualDescendants().OfType<Thumb>().Single()
+            .GetVisualDescendants().OfType<Border>().Single();
+        var arrows = bar.GetVisualDescendants().OfType<PathIcon>().ToArray();
+        Assert.Equal(2, arrows.Length);
+        var appearance = (thumb.Background, arrows[0].Foreground, arrows[1].Foreground);
+        var add = Find<Button>(window, "AddButton");
+        var menu = Find<Button>(window, "HamburgerButton");
+        var search = Find<TextBox>(window, "SearchBox");
+        var field = search.GetVisualDescendants().OfType<Border>().First(b => b.Name == "PART_BorderElement");
+        var presenter = add.GetVisualDescendants().OfType<ContentPresenter>().First();
+        var note = Assert.IsType<NoteTab>(Find<ListBox>(window, "NoteList").SelectedItem);
+        var pin = Find<Button>(window, "PinButton");
+        var before = (add.Opacity, menu.Opacity, presenter.Background, presenter.Foreground,
+            field.Background, field.BorderBrush, field.Opacity, search.Foreground);
+
+        foreach (var pinned in new[] { true, false })
+        {
+            // Keep the write pending even on a fast machine so we observe the disabled state.
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var barrier = DatabaseCore.RunOnDbThreadAsync(() => release.Task);
+            try
+            {
+                Click(pin);
+                Assert.False(add.IsEffectivelyEnabled);
+                window.UpdateLayout();
+                Assert.Equal(appearance, (thumb.Background, arrows[0].Foreground, arrows[1].Foreground));
+                Assert.Equal(before, (add.Opacity, menu.Opacity, presenter.Background, presenter.Foreground,
+                    field.Background, field.BorderBrush, field.Opacity, search.Foreground));
+            }
+            finally
+            {
+                release.SetResult();
+                await barrier;
+            }
+            await WaitForAsync(() => note.Pinned == pinned && add.IsEffectivelyEnabled, "pin change saved");
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task PinnedRowAndToolbarShareUnpinHoverGlyph()
+    {
+        await using var fixture = new WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        var list = Find<ListBox>(window, "NoteList");
+        var note = Assert.IsType<NoteTab>(list.SelectedItem);
+        var pin = Find<Button>(window, "PinButton");
+        Click(pin);
+        await WaitForAsync(() => note.Pinned && pin.IsEffectivelyEnabled, "pin saved");
+        window.UpdateLayout();
+        var row = Assert.IsType<ListBoxItem>(list.ContainerFromItem(note));
+        var left = row.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("pinnedAction"));
+        var glyph = Assert.IsType<global::Avalonia.Controls.Shapes.Path>(left.Content);
+        var toolbar = Assert.IsType<global::Avalonia.Controls.Shapes.Path>(pin.Content);
+        var normal = glyph.Data;
+        Assert.NotNull(glyph.Fill);
+        static object? Background(Button button) =>
+            button.GetVisualDescendants().OfType<ContentPresenter>().First().Background;
+
+        var toolbarBackground = Background(pin);
+        var rowBackground = Background(left);
+        ((IPseudoClasses)pin.Classes).Set(":pointerover", true);
+        Assert.NotSame(normal, toolbar.Data);
+        Assert.Same(normal, glyph.Data);
+        ((IPseudoClasses)left.Classes).Set(":pointerover", true);
+        Assert.Same(toolbar.Data, glyph.Data);
+        Assert.NotEqual(toolbarBackground, Background(pin));
+        Assert.Equal(rowBackground, Background(left));
+        ((IPseudoClasses)left.Classes).Set(":pointerover", false);
+        Assert.Same(normal, glyph.Data);
+    }
+
     [AvaloniaFact]
     public async Task InlineRenameFitsTheTitleRowWithLongTextAndNarrowSidebar()
     {
@@ -131,6 +219,7 @@ public sealed class MainWindowTests
         Click(Find<Button>(window, "UndoToastButton"));
         Assert.Equal(2, list.ItemCount);
         Assert.Equal(second.Id, Assert.IsType<NoteTab>(list.SelectedItem).Id);
+        await WaitForAsync(() => editor.IsEffectivelyEnabled, "restored tab order persisted");
 
         Press(window, editor, Key.W, PhysicalKey.W, RawInputModifiers.Control);
         await WaitForAsync(() => list.ItemCount == 1 && editor.IsEffectivelyEnabled, "note soft-deleted again");
@@ -183,6 +272,8 @@ public sealed class MainWindowTests
         Press(window, query, Key.Escape, PhysicalKey.Escape);
         Assert.False(findHost.IsVisible);
 
+        await window.RenameNoteAsync(clone, "Renamed after Replace All");
+        Assert.True(Find<Button>(window, "UndoToastButton").IsEffectivelyVisible);
         Click(Find<Button>(window, "UndoToastButton"));
         Assert.Equal("alpha Alpha alphabet", editor.Text);
         Press(window, editor, Key.Y, PhysicalKey.Y, RawInputModifiers.Control);
@@ -196,7 +287,7 @@ public sealed class MainWindowTests
         Assert.Equal("gamma Alpha alphabet", editor.Text);
         list.SelectedItem = first;
         await WaitForAsync(() => editor.Text == "alpha Alpha alphabet" && editor.IsEffectivelyEnabled, "original selected");
-        Click(Find<Button>(window, "UndoToastButton"));
+        Assert.False(Find<Button>(window, "UndoToastButton").IsEffectivelyVisible);
         Assert.Equal("alpha Alpha alphabet", editor.Text);
         Press(window, editor, Key.Escape, PhysicalKey.Escape);
         Press(window, editor, Key.Z, PhysicalKey.Z, RawInputModifiers.Control);
@@ -308,6 +399,101 @@ public sealed class MainWindowTests
         Assert.Equal(config, selected.FilePath);
     }
 
+    [Fact]
+    public void ReplacementGrowthIsCheckedBeforeAllocating()
+    {
+        const int limit = 16 * 1024 * 1024;
+        Assert.True(MainWindow.ReplacementFits(limit - 2, 2, 1, 2));
+        Assert.False(MainWindow.ReplacementFits(limit - 1, 2, 1, 2));
+        Assert.False(MainWindow.ReplacementFits(512000, 512000, 1, 4200));
+        Assert.True(MainWindow.ReplacementFits(limit + 10, 1, 2, 1));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    public async Task CyclingFromHiddenTabStartsAtVisibleEdge(int count, bool reverse)
+    {
+        await using var fixture = new WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        var list = Find<ListBox>(window, "NoteList");
+        var editor = Find<TextBox>(window, "Editor");
+        for (var i = 0; i < count; i++)
+            window.RequestNewTab($"needle {i}");
+        window.RequestNewTab("hidden");
+        await window.FlushWindowAsync();
+        Find<TextBox>(window, "SearchBox").Text = "needle";
+        await WaitForAsync(() => list.ItemCount == count && list.SelectedIndex == -1, "active tab hidden");
+        var expected = Assert.IsType<NoteTab>(list.Items[reverse ? count - 1 : 0]);
+        Press(window, editor, Key.Tab, PhysicalKey.Tab,
+            reverse ? RawInputModifiers.Control | RawInputModifiers.Shift : RawInputModifiers.Control);
+        await WaitForAsync(() => editor.Text == expected.Content, "visible match selected");
+        Assert.Same(expected, list.SelectedItem);
+    }
+
+    [AvaloniaFact]
+    public async Task EditingRefreshesActiveTabFilterWithoutChangingEditorSelection()
+    {
+        await using var fixture = new WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        var editor = Find<TextBox>(window, "Editor");
+        var list = Find<ListBox>(window, "NoteList");
+        var active = Assert.IsType<NoteTab>(list.SelectedItem);
+        Find<TextBox>(window, "SearchBox").Text = "needle";
+        await WaitForAsync(() => list.ItemCount == 0, "filter applied");
+        editor.Text = "needle";
+        await WaitForAsync(() => list.ItemCount == 1 && active.Content == "needle", "initial match");
+        editor.Text = "other";
+        editor.SelectionStart = 1;
+        editor.SelectionEnd = 4;
+        await WaitForAsync(() => list.ItemCount == 0, "removed last match");
+        Assert.Equal("the", editor.SelectedText);
+        Assert.Null(list.SelectedItem);
+        editor.Text = "other needle";
+        editor.SelectionStart = 1;
+        editor.SelectionEnd = 4;
+        await WaitForAsync(() => list.SelectedItem == active, "matching tab restored");
+        Assert.Equal("the", editor.SelectedText);
+    }
+
+    [AvaloniaFact]
+    public async Task AmbiguousLegacyBytesSurviveReopenAndRepeatedSave()
+    {
+        await using var fixture = new WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        var path = Path.Combine(fixture.Directory, "legacy.txt");
+        await File.WriteAllBytesAsync(path, [0xe1]);
+        await window.ImportPathsAsync([path]);
+        var editor = Find<TextBox>(window, "Editor");
+        editor.Text = "ČŠI";
+        await window.FlushWindowAsync();
+        Press(window, editor, Key.S, PhysicalKey.S, RawInputModifiers.Control);
+        byte[] expected = [0xc8, 0x8a, 0x49];
+        await WaitForAsync(() => editor.IsEffectivelyEnabled && File.ReadAllBytes(path).SequenceEqual(expected), "legacy save");
+        window.Close();
+        await WaitForAsync(() => !window.IsVisible, "closed");
+        window = fixture.Open();
+        await window.Ready;
+        editor = Find<TextBox>(window, "Editor");
+        Assert.Equal("ČŠI", editor.Text);
+        Press(window, editor, Key.S, PhysicalKey.S, RawInputModifiers.Control);
+        await WaitForAsync(() => editor.IsEffectivelyEnabled, "second save");
+        Assert.Equal(expected, await File.ReadAllBytesAsync(path));
+        var note = Assert.IsType<NoteTab>(Find<ListBox>(window, "NoteList").SelectedItem);
+        Assert.False(note.HasUnsavedFileChanges);
+        await window.ImportPathsAsync([path]);
+        Assert.Equal("ČŠI", editor.Text);
+        await window.SaveNoteToPathCoreAsync(note, path);
+        Assert.Equal(expected, await File.ReadAllBytesAsync(path));
+        await File.WriteAllBytesAsync(path, System.Text.Encoding.UTF8.GetBytes("Žluťoučký"));
+        await window.ImportPathsAsync([path]);
+        Assert.Equal("Žluťoučký", editor.Text);
+    }
+
     [AvaloniaFact]
     public async Task LegacyEncodingIsDetectedAndSurvivesAnAsciiSaveAndReopen()
     {
@@ -344,6 +530,11 @@ public sealed class MainWindowTests
         note.Content = "😀";
         await Assert.ThrowsAsync<System.Text.EncoderFallbackException>(() => window.SaveNoteToPathCoreAsync(note, western));
         Assert.Equal(new byte[] { 0x9c }, await File.ReadAllBytesAsync(western));
+        var exported = Path.Combine(fixture.Directory, "unicode.txt");
+        await window.SaveNoteToPathCoreAsync(note, exported);
+        Assert.Equal("😀", await File.ReadAllTextAsync(exported));
+        Assert.Equal(new byte[] { 0x9c }, await File.ReadAllBytesAsync(western));
+        Assert.Equal(exported, note.FilePath);
     }
 
     [AvaloniaFact]
@@ -536,9 +727,11 @@ public sealed class MainWindowTests
     }
 
     [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task NewTabScrollsToTopAndReusedPlaceholderClampsAtEnd(bool reuse)
+    [InlineData(false, 3)]
+    [InlineData(true, 3)]
+    [InlineData(false, 30)]
+    [InlineData(true, 30)]
+    public async Task NewTabKeepsAsManyPinsVisibleAsPossible(bool reuse, int pins)
     {
         await using var fixture = new WindowFixture();
         var window = fixture.Open();
@@ -549,32 +742,31 @@ public sealed class MainWindowTests
         if (!reuse)
             editor.Text = "Existing note";
 
-        for (var index = 0; index < 30; index++)
+        for (var index = 0; index < pins; index++)
             await NoteStore.InsertNoteAsync(window.DesktopGuid, $"Pinned {index}", "", true, index);
-        if (!reuse)
-        {
-            for (var index = 0; index < 30; index++)
-                await NoteStore.InsertNoteAsync(window.DesktopGuid, $"Other {index}", "", false, index + 1);
-        }
+        for (var index = 0; index < 30; index++)
+            await NoteStore.InsertNoteAsync(window.DesktopGuid, $"Other {index}", "", false, index + 1);
         await window.ReloadNotesAsync();
 
         var scroll = list.GetVisualDescendants().OfType<ScrollViewer>().First();
         var viewport = scroll.GetVisualDescendants().OfType<ScrollContentPresenter>().First();
+        scroll.ScrollToEnd();
+        await WaitForAsync(() => scroll.Offset.Y > 0, "sidebar scrolled away from pins");
         window.RequestNewTab();
         await WaitForAsync(() =>
         {
-            if (!editor.IsFocused || scroll.Offset.Y <= 0 || list.SelectedItem is not NoteTab note ||
+            if (!editor.IsFocused || list.SelectedIndex != pins || list.SelectedItem is not NoteTab note ||
                 list.ContainerFromItem(note) is not ListBoxItem row || row.TranslatePoint(default, viewport) is not { } position)
                 return false;
-            return reuse
-                ? Math.Abs(scroll.Offset.Y - (scroll.Extent.Height - scroll.Viewport.Height)) <= 1 &&
-                  position.Y + row.Bounds.Height <= scroll.Viewport.Height + 1
-                : Math.Abs(position.Y) <= 1;
-        }, "new tab aligned as close to the sidebar top as possible");
+            var bottom = position.Y + row.Bounds.Height;
+            return pins == 3
+                ? scroll.Offset.Y == 0 && bottom <= scroll.Viewport.Height
+                : Math.Abs(bottom - scroll.Viewport.Height) <= 1;
+        }, "new tab fully visible with maximum space for pins");
 
         var created = Assert.IsType<NoteTab>(list.SelectedItem);
         Assert.Equal(reuse, created.Id == initial.Id);
-        Assert.Equal(30, list.SelectedIndex);
+        Assert.Equal(pins, list.SelectedIndex);
         var scrollbar = scroll.GetVisualDescendants().OfType<ScrollBar>().Single(bar => bar.Name == "PART_VerticalScrollBar");
         Assert.True(scrollbar.IsVisible);
         Assert.InRange(scrollbar.Bounds.Width, 1, 10);

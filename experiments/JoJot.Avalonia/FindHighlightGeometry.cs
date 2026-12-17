@@ -16,7 +16,7 @@ internal sealed class FindHighlightGeometry
         _lineTops = [];
     }
 
-    internal IEnumerable<Rect> GetVisibleRectangles(TextLayout layout, List<int> matches, int length, int selected, Rect viewport,
+    internal IEnumerable<Rect> GetVisibleRectangles(TextLayout layout, List<int> matches, int length, Rect viewport,
         int selectionStart = 0, int selectionLength = 0)
     {
         if (matches.Count == 0 || length <= 0 || viewport.Height <= 0) yield break;
@@ -40,7 +40,7 @@ internal sealed class FindHighlightGeometry
             if (matchIndex < 0) matchIndex = ~matchIndex;
             for (; matchIndex < matches.Count && matches[matchIndex] < lineEnd; matchIndex++)
             {
-                if (matchIndex == selected) continue;
+                // Only the actual text selection is already painted by the editor.
                 if (selectionLength > 0 && matches[matchIndex] < selectionStart + selectionLength &&
                     matches[matchIndex] + length > selectionStart) continue;
                 var start = Math.Max(lineStart, matches[matchIndex]);

@@ -19,7 +19,8 @@ public sealed partial class MainWindow
     private TextBlock? _renamedTitle;
     private PendingTabDeletion? _pendingDeletion;
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(4) };
-    private Action? _toastUndo;
+    private readonly DispatcherTimer _noticeTimer = new();
+    private Func<Task>? _toastUndo;
     private readonly DispatcherTimer _tabSearchTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
 
     private sealed record PendingTabDeletion(List<NoteTab> Tabs, List<int> OriginalIndexes);
@@ -48,6 +49,11 @@ public sealed partial class MainWindow
         {
             _tabSearchTimer.Stop();
             RefreshNoteList();
+        };
+        _noticeTimer.Tick += (_, _) =>
+        {
+            _noticeTimer.Stop();
+            Status.IsVisible = false;
         };
         _toastTimer.Tick += async (_, _) =>
         {
@@ -85,8 +91,6 @@ public sealed partial class MainWindow
                 $"{visible} {PanelLanguage.Plural("poznámka", "poznámky", "poznámek", visible)}")
             : CoreLabel($"{visible} of {_notes.Count} notes", $"{visible} z {_notes.Count} poznámek");
         global::Avalonia.Automation.AutomationProperties.SetHelpText(NoteList, count);
-        if (_ready)
-            Status.IsVisible = false;
     }
 
     private void OnSearchChanged(object? sender, TextChangedEventArgs e)
@@ -94,6 +98,11 @@ public sealed partial class MainWindow
         if (!_ready)
             return;
         FinishRename(save: false);
+        ScheduleTabSearch();
+    }
+
+    private void ScheduleTabSearch()
+    {
         _tabSearchTimer.Stop();
         _tabSearchTimer.Start();
     }
@@ -141,10 +150,10 @@ public sealed partial class MainWindow
             Editor.Focus();
 
         if (newTab is not null)
-            Dispatcher.UIThread.Post(() => ScrollNewTabToTop(newTab), DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(() => RevealNewTab(newTab), DispatcherPriority.Loaded);
     }
 
-    private void ScrollNewTabToTop(NoteTab note)
+    private void RevealNewTab(NoteTab note)
     {
         if (_closing || !ReferenceEquals(_active, note))
             return;
@@ -156,7 +165,9 @@ public sealed partial class MainWindow
             row.TranslatePoint(default, viewport) is not { } position)
             return;
 
-        scroll.Offset = new Vector(scroll.Offset.X, scroll.Offset.Y + position.Y);
+        // Keep all pins visible whenever possible. Include the separator in the measured row.
+        var bottom = scroll.Offset.Y + position.Y + row.Bounds.Height;
+        scroll.Offset = new Vector(scroll.Offset.X, Math.Max(0, bottom - scroll.Viewport.Height));
     }
 
     private async Task CreateNoteCoreAsync(string? initialContent = null)
@@ -203,7 +214,7 @@ public sealed partial class MainWindow
         {
             await SelectForActionAsync(note);
             var pinned = !note.Pinned;
-            await NoteStore.UpdateNotePinnedAsync(note.Id, pinned);
+            note.UpdatedAt = await NoteStore.UpdateNotePinnedAsync(note.Id, pinned);
             note.Pinned = pinned;
             _refreshing = true;
             try { _viewModel.ReorderAfterPinToggle(note); }
@@ -306,7 +317,7 @@ public sealed partial class MainWindow
         if (note.IsFileBacked)
             return;
         var value = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
-        await NoteStore.UpdateNoteNameAsync(note.Id, value);
+        note.UpdatedAt = await NoteStore.UpdateNoteNameAsync(note.Id, value);
         note.Name = value;
         UpdateEditorTitle();
     });
@@ -363,24 +374,35 @@ public sealed partial class MainWindow
         if (_pendingDeletion is not { } pending)
             return;
         await NoteStore.DeleteNotesAsync(pending.Tabs.Select(note => note.Id).ToList());
+        FinishCommittedDeletion(pending);
+    }
+
+    private void FinishCommittedDeletion(PendingTabDeletion pending)
+    {
+        if (!ReferenceEquals(_pendingDeletion, pending)) return;
         foreach (var note in pending.Tabs)
             UndoManager.Instance.RemoveStack(note.Id);
         _pendingDeletion = null;
         HideToast();
     }
 
-    private void RestoreDeletedNotes()
+    private async Task RestoreDeletedNotes()
     {
         if (_busy || _pendingDeletion is not { } pending)
             return;
-        _pendingDeletion = null;
-        _refreshing = true;
-        try { _viewModel.RestoreTabs(pending.Tabs, pending.OriginalIndexes); }
-        finally { _refreshing = false; }
-        SearchBox.Clear();
-        ShowNote(pending.Tabs[0]);
-        RefreshNoteList();
-        HideToast();
+        await RunActionAsync(async () =>
+        {
+            _pendingDeletion = null;
+            _refreshing = true;
+            try { _viewModel.RestoreTabs(pending.Tabs, pending.OriginalIndexes); }
+            finally { _refreshing = false; }
+            SearchBox.Clear();
+            ShowNote(pending.Tabs[0]);
+            for (var index = 0; index < _notes.Count; index++)
+                _notes[index].SortOrder = index;
+            RefreshNoteList();
+            await SaveTabOrderAsync();
+        });
         FocusEditorIfIdle();
     }
 
@@ -388,14 +410,24 @@ public sealed partial class MainWindow
     {
         if (_pendingDeletion is not null)
         {
-            Status.Text = message;
-            Status.IsVisible = true;
+            ShowStatus(message, false);
         }
         else
             ShowToast(message, null);
     }
 
-    private void ShowToast(string message, Action? undo)
+    private void ShowStatus(string message, bool error)
+    {
+        // The lifetime belongs to this message, independent of list refreshes.
+        _noticeTimer.Stop();
+        Status.Text = message;
+        Status.IsVisible = true;
+        if (!_ready) return;
+        _noticeTimer.Interval = TimeSpan.FromSeconds(error ? 15 : 6);
+        _noticeTimer.Start();
+    }
+
+    private void ShowToast(string message, Func<Task>? undo)
     {
         ToastText.Text = message;
         UndoToastButton.IsVisible = undo is not null;
@@ -412,13 +444,13 @@ public sealed partial class MainWindow
         ToastHost.IsVisible = false;
     }
 
-    private void OnUndoToast(object? sender, RoutedEventArgs e)
+    private async void OnUndoToast(object? sender, RoutedEventArgs e)
     {
         if (_busy)
             return;
         var undo = _toastUndo;
         HideToast();
-        undo?.Invoke();
+        if (undo is not null) await undo();
     }
 
     private async void OnDismissToast(object? sender, RoutedEventArgs e)
@@ -458,12 +490,22 @@ public sealed partial class MainWindow
         }
         menu.Items.Add(new Separator());
         menu.Items.Add(TabMenuItem(Strings.Ctx_Delete, "Ctrl+W", () => DeleteNoteWithUndoAsync(note)));
-        menu.Items.Add(TabMenuItem(Strings.Ctx_DeleteAllBelow, null,
-            () => DeleteNotesWithUndoAsync(_notes.Skip(_notes.IndexOf(note) + 1)),
-            _notes.Skip(_notes.IndexOf(note) + 1).Any(candidate => !candidate.Pinned)));
+        menu.Items.Add(CreateDeleteBelowItem(note));
         menu.Open(item);
         e.Handled = true;
     }
+
+    internal MenuItem CreateDeleteBelowItem(NoteTab note)
+    {
+        // Never expand a destructive selection if the search changes with the menu open.
+        var below = VisibleNotesBelow(note);
+        return TabMenuItem(Strings.Ctx_DeleteAllBelow, null,
+            () => DeleteNotesWithUndoAsync(below.Intersect(VisibleNotesBelow(note))), below.Length > 0);
+    }
+
+    private NoteTab[] VisibleNotesBelow(NoteTab anchor) =>
+        NoteList.Items.OfType<NoteTab>().SkipWhile(item => !ReferenceEquals(item, anchor))
+            .Skip(1).Where(item => !item.Pinned).ToArray();
 
     private static MenuItem TabMenuItem(string header, string? gesture, Func<Task> action, bool enabled = true)
     {

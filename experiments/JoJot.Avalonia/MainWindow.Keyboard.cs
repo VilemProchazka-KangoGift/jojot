@@ -103,10 +103,13 @@ public sealed partial class MainWindow
 
     private void CycleTabs(bool forward)
     {
-        if (NoteList.ItemCount < 2)
+        var count = NoteList.ItemCount;
+        if (count == 0)
             return;
-        var index = Math.Max(0, NoteList.SelectedIndex);
-        NoteList.SelectedIndex = (index + (forward ? 1 : -1) + NoteList.ItemCount) % NoteList.ItemCount;
+        var index = NoteList.SelectedIndex;
+        NoteList.SelectedIndex = index < 0
+            ? (forward ? 0 : count - 1)
+            : (index + (forward ? 1 : -1) + count) % count;
         if (NoteList.SelectedItem is { } note)
             NoteList.ScrollIntoView(note);
     }

@@ -10,11 +10,22 @@ namespace JoJot.AvaloniaExperiment.Tests;
 public sealed class FindHighlightGeometryTests
 {
     [AvaloniaFact]
+    public void SingleMatchRemainsHighlightedWhenTypingElsewhere()
+    {
+        using var layout = new TextLayout("alpha tail!", new Typeface("Arial"), 13, maxWidth: 500);
+        var geometry = new FindHighlightGeometry();
+        var viewport = new Rect(0, 0, 500, 100);
+        Assert.Empty(geometry.GetVisibleRectangles(layout, [0], 5, viewport, 0, 5));
+        Assert.Equal(layout.HitTestTextRange(0, 5).ToArray(),
+            geometry.GetVisibleRectangles(layout, [0], 5, viewport, 11, 0).ToArray());
+    }
+
+    [AvaloniaFact]
     public void OverlayDoesNotPaintOverAnyPartOfSelectedText()
     {
         using var layout = new TextLayout("note note note", new Typeface("Arial"), 13, maxWidth: 500);
         var geometry = new FindHighlightGeometry();
-        var rectangles = geometry.GetVisibleRectangles(layout, [0, 5, 10], 4, -1, new Rect(0, 0, 500, 100), 2, 5).ToArray();
+        var rectangles = geometry.GetVisibleRectangles(layout, [0, 5, 10], 4, new Rect(0, 0, 500, 100), 2, 5).ToArray();
         Assert.Equal(layout.HitTestTextRange(10, 4).ToArray(), rectangles);
     }
     [AvaloniaFact]
@@ -37,7 +48,7 @@ public sealed class FindHighlightGeometryTests
             Assert.True(selected >= 0, "The selected match must be visible to exercise its exclusion.");
             var expected = matches.SelectMany((match, index) => index == selected ? [] : layout.HitTestTextRange(match, query.Length))
                 .Where(rect => rect.Bottom > viewport.Top && rect.Top < viewport.Bottom).OrderBy(rect => rect.Y).ThenBy(rect => rect.X).ToArray();
-            var actual = geometry.GetVisibleRectangles(layout, matches, query.Length, selected, viewport)
+            var actual = geometry.GetVisibleRectangles(layout, matches, query.Length, viewport, matches[selected], query.Length)
                 .OrderBy(rect => rect.Y).ThenBy(rect => rect.X).ToArray();
             Assert.Equal(expected.Length, actual.Length);
             for (var index = 0; index < expected.Length; index++)
@@ -58,9 +69,9 @@ public sealed class FindHighlightGeometryTests
         var matches = MainWindowViewModel.FindAllMatches(text, "needle");
         var geometry = new FindHighlightGeometry();
         var viewport = new Rect(0, layout.Height * 0.7, 500, 200);
-        Assert.NotEmpty(geometry.GetVisibleRectangles(layout, matches, 6, -1, viewport));
+        Assert.NotEmpty(geometry.GetVisibleRectangles(layout, matches, 6, viewport));
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var rectangles = geometry.GetVisibleRectangles(layout, matches, 6, -1, viewport).ToArray();
+        var rectangles = geometry.GetVisibleRectangles(layout, matches, 6, viewport).ToArray();
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.NotEmpty(rectangles);
         Assert.True(allocated < 100_000, $"Visible highlights allocated {allocated:N0} bytes for one viewport.");

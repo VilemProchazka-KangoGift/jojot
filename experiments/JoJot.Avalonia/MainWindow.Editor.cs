@@ -65,6 +65,7 @@ public sealed partial class MainWindow
         _findTimer.Stop();
         _tabSearchTimer.Stop();
         _toastTimer.Stop();
+        _noticeTimer.Stop();
         _findGeneration++;
     }
 
@@ -102,6 +103,7 @@ public sealed partial class MainWindow
     {
         if (ReferenceEquals(_active, note) && note is not null)
             return;
+        DismissReplacementUndo();
         var outgoing = _active;
         CaptureEditorText();
         FlushUndoSnapshot();
@@ -133,11 +135,6 @@ public sealed partial class MainWindow
         ScheduleFindRefresh();
         _ = LoadActiveFileBaselineAsync();
     }
-
-    private static readonly Avalonia.Media.Geometry PinIcon = Avalonia.Media.Geometry.Parse(
-        "F0 M8.5,1 L14,6.5 L12.95,7.55 L12,6.6 L8.9,9.7 V11.8 L7.7,13 L5.8,11.1 L2.9,14 L1.85,12.95 L4.75,10.05 L2.85,8.15 L4.05,6.95 H6.15 L9.25,3.85 L8.5,3.1 Z M10.3,4.9 L6.75,8.45 H5.25 L7.4,10.6 V9.1 L10.95,5.55 Z");
-    private static readonly Avalonia.Media.Geometry UnpinIcon = Avalonia.Media.Geometry.Parse(
-        "M8,1 L13,6 L12,7 L11,6 L8,9 L8,11 L7,12 L5,10 L2,13 L1,12 L4,9 L2,7 L3,6 H5 L8,3 L7,2 Z M1,1 L15,15 L14,16 L0,2 Z");
 
     private void SaveEditorPosition()
     {
@@ -176,10 +173,13 @@ public sealed partial class MainWindow
         if (text == note.Content)
             return;
 
+        DismissReplacementUndo();
         note.Content = text;
         UpdateFileDirtyState(note);
         note.UpdatedAt = DateTime.Now;
         _dirty[note] = text;
+        if (!string.IsNullOrWhiteSpace(SearchBox.Text))
+            ScheduleTabSearch();
         UpdateEditorTitle();
         UpdateStatus();
         _saveTimer.Stop();
@@ -196,6 +196,28 @@ public sealed partial class MainWindow
         ScheduleFindRefresh();
     }
 
+    private (NoteTab Note, Task<long> Save)? _inFlightDraft;
+
+    private Task<long> StartDraftSave(NoteTab note, string text) =>
+        NoteStore.SaveDraftAsync(note.Id, DesktopGuid, note.Name, text, note.Pinned, note.SortOrder);
+
+    private void ApplyDraftId(NoteTab note, long id)
+    {
+        if (id != note.Id)
+        {
+            UndoManager.Instance.MigrateStack(note.Id, id);
+            note.Id = id;
+            note.CreatedAt = DateTime.Now;
+            // A recovered copy has no verified association with the original file.
+            note.FilePath = null;
+            note.HasUnsavedFileChanges = false;
+            _fileBaselines.Remove(note);
+            ShowInfoToast(CoreLabel("The original note was missing. Your edits were recovered in a new note.",
+                "Původní poznámka chyběla. Úpravy byly obnoveny v nové poznámce."));
+            UpdateToolbarState();
+        }
+    }
+
     private async Task FlushEditsAsync()
     {
         CaptureEditorText();
@@ -205,7 +227,10 @@ public sealed partial class MainWindow
         {
             foreach (var (note, text) in _dirty.ToArray())
             {
-                await NoteStore.UpdateNoteContentAsync(note.Id, text);
+                var save = StartDraftSave(note, text);
+                _inFlightDraft = (note, save);
+                try { ApplyDraftId(note, await save); }
+                finally { _inFlightDraft = null; }
                 if (_dirty.TryGetValue(note, out var latest) && latest == text)
                     _dirty.Remove(note);
             }
@@ -232,6 +257,11 @@ public sealed partial class MainWindow
         CaptureEditorText();
         FlushUndoSnapshot();
         var snapshot = redo ? UndoManager.Instance.Redo(note.Id) : UndoManager.Instance.Undo(note.Id);
+        ApplyHistorySnapshot(snapshot);
+    }
+
+    private void ApplyHistorySnapshot(UndoStack.UndoEntry? snapshot)
+    {
         if (snapshot is { } entry)
         {
             _applyingHistory = true;
@@ -252,9 +282,7 @@ public sealed partial class MainWindow
         var note = _active;
         PinButton.IsEnabled = note is not null;
         var pinned = note?.Pinned == true;
-        if (PinButton.Content is PathIcon icon)
-            icon.Data = pinned ? UnpinIcon : PinIcon;
-        PinButton.Classes.Set("active", pinned);
+        PinButton.Classes.Set("pinned", pinned);
         ToolTip.SetTip(PinButton, pinned ? Strings.Tooltip_Unpin : Strings.Tooltip_Pin);
         AutomationProperties.SetName(PinButton, pinned ? Strings.Ctx_Unpin : Strings.Ctx_Pin);
         CloneButton.IsEnabled = note is not null;

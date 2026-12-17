@@ -57,13 +57,15 @@ public sealed partial class MainWindow
             if (e.Text is { } text && text.Any(character => !char.IsDigit(character)))
                 e.Handled = true;
         }, RoutingStrategies.Tunnel);
-        autoDeleteDays.TextChanged += async (_, _) => await RunPanelActionAsync(async () =>
+        autoDeleteDays.TextChanging += async (_, _) => await RunPanelActionAsync(async () =>
         {
+            // An invalid replacement must never leave the old destructive interval active.
             var value = autoDeleteDays.Text;
-            if (string.IsNullOrWhiteSpace(value))
-                await PreferenceStore.SetPreferenceAsync("auto_delete_days", "");
-            else if (int.TryParse(value, out var days) && days > 0)
-                await PreferenceStore.SetPreferenceAsync("auto_delete_days", days.ToString(CultureInfo.InvariantCulture));
+            var valid = int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var days);
+            if (!valid && !string.IsNullOrWhiteSpace(value))
+                autoDeleteDays.Text = "";
+            await PreferenceStore.SetPreferenceAsync("auto_delete_days",
+                valid && days > 0 ? days.ToString(CultureInfo.InvariantCulture) : "");
         });
         var daysLabel = PanelText(Strings.Pref_Days);
         daysLabel.VerticalAlignment = VerticalAlignment.Center;
@@ -166,10 +168,11 @@ public sealed partial class MainWindow
             candidates = Eligible();
             if (candidates.Length == 0)
                 return;
-            var selectedIndex = _active is not null && candidates.Contains(_active) ? _notes.IndexOf(_active) : -1;
-            deleted = await NoteStore.DeleteNotesAsync(candidates.Select(note => note.Id).ToArray());
-            foreach (var note in candidates)
-                UndoManager.Instance.RemoveStack(note.Id);
+            var removed = await NoteStore.DeleteCleanupNotesAsync(candidates.Select(note => note.Id), DesktopGuid, cutoff!.Value, keepPinned);
+            deleted = removed.Count;
+            var selectedIndex = _active is not null && removed.Contains(_active.Id) ? _notes.IndexOf(_active) : -1;
+            foreach (var id in removed)
+                UndoManager.Instance.RemoveStack(id);
             await ReloadNotesCoreAsync();
             if (selectedIndex >= 0 && _viewModel.GetFocusCascadeTarget(selectedIndex) is { } next)
                 ShowNote(next);
@@ -212,7 +215,7 @@ public sealed partial class MainWindow
 
     internal void UpdateOrphanBadge()
     {
-        var hasRecovery = OrphanSessionGuids?.Invoke().Count > 0 || ReviewPendingMoves?.Invoke().Count > 0;
+        var hasRecovery = OrphanSessionGuids?.Invoke().Any(IsUnownedDesktop) == true || ReviewableMoves().Length > 0;
         RecoveryMenuItem.IsVisible = hasRecovery;
         OrphanBadge.IsVisible = hasRecovery;
         ToolTip.SetTip(HamburgerButton, hasRecovery ? Strings.Menu_Recover : Strings.Tooltip_Menu);
@@ -232,10 +235,22 @@ public sealed partial class MainWindow
             await LoadRecoveryPanelAsync(body);
     });
 
+    internal static Func<bool>? IsWorkspaceListUnavailable { get; set; }
+    internal static Action<string>? OpenUnverifiedSession { get; set; }
+
+    private bool IsUnownedDesktop(string guid) =>
+        !string.Equals(guid, DesktopGuid, StringComparison.OrdinalIgnoreCase) &&
+        DesktopHasWindow?.Invoke(guid) != true && CanOpenRecoveryDesktop?.Invoke(guid) != true;
+
+    private bool CanResolveOrphan(string guid) =>
+        IsWorkspaceListUnavailable?.Invoke() != true && IsUnownedDesktop(guid) && OrphanSessionGuids?.Invoke().Contains(guid) == true &&
+        DesktopMatchingInProgress?.Invoke() != true &&
+        ReviewPendingMoves?.Invoke().Any(move => ReferencesDesktop(move, guid)) != true;
+
     private async Task LoadRecoveryPanelAsync(StackPanel body)
     {
-        var guids = OrphanSessionGuids?.Invoke().Where(guid => !string.Equals(guid, DesktopGuid, StringComparison.OrdinalIgnoreCase)).ToList() ?? [];
-        var moves = ReviewPendingMoves?.Invoke() ?? [];
+        var guids = OrphanSessionGuids?.Invoke().Where(IsUnownedDesktop).ToList() ?? [];
+        IReadOnlyList<PendingMove> moves = ReviewableMoves();
         var sessions = await SessionStore.GetOrphanedSessionInfoAsync(guids);
         if (!ReferenceEquals(body, _panelBody))
             return;
@@ -280,6 +295,16 @@ public sealed partial class MainWindow
             if (moves.Any(move => ReferencesDesktop(move, guid)))
                 group.Children.Add(PanelText(CoreLabel("Review the interrupted move before recovering this session.",
                     "Před obnovením této relace zkontrolujte přerušený přesun.")));
+            else if (IsWorkspaceListUnavailable?.Invoke() == true)
+            {
+                group.Children.Add(PanelText(guid));
+                group.Children.Add(PanelAsyncButton(CoreLabel("Open saved session", "Otevřít uloženou relaci"), () =>
+                {
+                    if (IsWorkspaceListUnavailable?.Invoke() == true && IsUnownedDesktop(guid))
+                        OpenUnverifiedSession?.Invoke(guid);
+                    return Task.CompletedTask;
+                }));
+            }
             else
             {
                 var adopt = PanelAsyncButton(Strings.Recovery_Adopt, () => ResolveOrphanAsync(body, guid, true));
@@ -301,18 +326,32 @@ public sealed partial class MainWindow
             return;
         _recoveryBusy = true;
         body.IsEnabled = false;
+        var reserved = false;
         await OrphanRecoveryGate.WaitAsync();
         try
         {
-            if (OrphanSessionGuids?.Invoke().Contains(guid) != true ||
-                ReviewPendingMoves?.Invoke().Any(move => ReferencesDesktop(move, guid)) == true)
+            if (!adopt && !await ConfirmAsync(Strings.Recovery_Header,
+                PanelText(CoreLabel("Permanently delete this session and all its notes, including pins?",
+                    "Trvale odstranit tuto relaci a všechny její poznámky včetně připnutých?")), Strings.Common_Delete))
                 return;
+            if (!CanResolveOrphan(guid))
+                return;
+            if (DesktopReserveTarget is { } reserve)
+            {
+                if (!reserve(guid)) return;
+                reserved = true;
+            }
             await RunActionAsync(async () =>
             {
                 await FlushEditsAsync();
+                if (!CanResolveOrphan(guid)) return;
                 if (adopt)
+                {
                     await NoteStore.MigrateTabsAsync(guid, DesktopGuid);
-                await SessionStore.DeleteSessionAndNotesAsync(guid);
+                    await SessionStore.TryDeleteEmptySessionAsync(guid);
+                }
+                else
+                    await SessionStore.DeleteSessionAndNotesAsync(guid);
                 OrphanSessionResolved?.Invoke(guid);
                 UpdateOrphanBadge();
                 foreach (var window in PanelWindows().Where(window => window != this))
@@ -325,6 +364,7 @@ public sealed partial class MainWindow
         finally
         {
             OrphanRecoveryGate.Release();
+            if (reserved) DesktopReleaseTarget?.Invoke(guid);
             body.IsEnabled = true;
             _recoveryBusy = false;
         }

@@ -7,8 +7,14 @@ namespace JoJot.AvaloniaExperiment;
 
 public sealed partial class MainWindow
 {
+    // Owned by the UI thread. Live moves still block matching and orphan mutations.
+    private static readonly HashSet<long> ActiveMoveIds = [];
+    internal static PendingMove[] ReviewableMoves() =>
+        ReviewPendingMoves?.Invoke().Where(move => !ActiveMoveIds.Contains(move.Id)).ToArray() ?? [];
+
     internal static Func<IReadOnlyList<PendingMove>>? ReviewPendingMoves { get; set; }
     internal static Action<long>? PendingMoveResolved { get; set; }
+    internal static Func<Task>? RefreshOrphanSessionsAsync { get; set; }
     internal static Func<string, bool>? CanOpenRecoveryDesktop { get; set; }
     internal static Func<string, Task>? OpenRecoveryDesktopAsync { get; set; }
 
@@ -52,6 +58,7 @@ public sealed partial class MainWindow
             return preview;
         }
 
+        guid = SessionStore.CanonicalDesktop(guid);
         var session = (await SessionStore.GetOrphanedSessionInfoAsync([guid]))[0];
         var label = string.IsNullOrWhiteSpace(session.DesktopName) ? Strings.Recovery_UnknownDesktop : session.DesktopName;
         preview.Children.Add(PanelText($"{label} ({guid})"));
@@ -91,7 +98,7 @@ public sealed partial class MainWindow
             await OrphanRecoveryGate.WaitAsync();
             try
             {
-                if (ReviewPendingMoves?.Invoke().Any(candidate => candidate.Id == move.Id) != true)
+                if (!ReviewableMoves().Any(candidate => candidate.Id == move.Id))
                     return;
 
                 // The reviewed row is the only record being changed. Legacy window IDs are not unique.
@@ -99,6 +106,8 @@ public sealed partial class MainWindow
                     "DELETE FROM pending_moves WHERE id = @id AND window_id = @window AND detected_at = @detected;",
                     ("@id", move.Id), ("@window", move.WindowId), ("@detected", move.DetectedAt));
                 PendingMoveResolved?.Invoke(move.Id);
+                if (ReviewableMoves().Length == 0 && RefreshOrphanSessionsAsync is { } refresh)
+                    await refresh();
                 UpdateOrphanBadge();
                 foreach (var window in PanelWindows().Where(window => window != this))
                     window.NotifyOrphansChanged();

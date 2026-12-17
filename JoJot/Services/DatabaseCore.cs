@@ -311,11 +311,8 @@ public static class DatabaseCore
         var dbDirectory = Path.GetDirectoryName(dbPath)!;
         Directory.CreateDirectory(dbDirectory);
 
-        // Consume the clean-shutdown marker before opening: from here until a successful close,
-        // its absence on disk means "this session did not shut down cleanly".
         _isInMemory = false;
-        _markerPath = Path.Combine(dbDirectory, CleanShutdownMarkerName);
-        (_markerExisted, _lastQuickCheck) = ConsumeCleanShutdownMarker(_markerPath);
+        _markerPath = null;
 
         var connStrBuilder = new SqliteConnectionStringBuilder
         {
@@ -327,7 +324,17 @@ public static class DatabaseCore
 
         _rawConnection = new SqliteConnection(_connectionString);
         await _rawConnection.OpenAsync().ConfigureAwait(false);
+        try { await ReadSupportedVersionAsync().ConfigureAwait(false); }
+        catch
+        {
+            await _rawConnection.DisposeAsync().ConfigureAwait(false);
+            _rawConnection = null;
+            throw;
+        }
 
+        // Do not touch the marker or journal settings of a newer database.
+        _markerPath = Path.Combine(dbDirectory, CleanShutdownMarkerName);
+        (_markerExisted, _lastQuickCheck) = ConsumeCleanShutdownMarker(_markerPath);
         await ExecuteRawPragmaAsync(
             "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")
             .ConfigureAwait(false);
@@ -542,6 +549,14 @@ public static class DatabaseCore
         return Convert.ToInt32(result);
     }
 
+    private static async Task<int> ReadSupportedVersionAsync()
+    {
+        int version = await GetUserVersionCoreAsync().ConfigureAwait(false);
+        if (version > CurrentSchemaVersion)
+            throw new NotSupportedException($"This database uses schema version {version}. Open it with a newer version of JoJot.");
+        return version;
+    }
+
     private static async Task SetUserVersionCoreAsync(int version)
     {
         // PRAGMA does not support parameters; version is a compile-time constant at call sites.
@@ -556,7 +571,7 @@ public static class DatabaseCore
 
     private static async Task<bool> EnsureSchemaCoreAsync()
     {
-        if (await GetUserVersionCoreAsync().ConfigureAwait(false) == CurrentSchemaVersion)
+        if (await ReadSupportedVersionAsync().ConfigureAwait(false) == CurrentSchemaVersion)
         {
             LogService.Info("Schema is current (v{Version}) — skipping schema creation", CurrentSchemaVersion);
             return false;
@@ -770,7 +785,7 @@ public static class DatabaseCore
 
     private static async Task RunPendingMigrationsCoreAsync()
     {
-        int version = await GetUserVersionCoreAsync().ConfigureAwait(false);
+        int version = await ReadSupportedVersionAsync().ConfigureAwait(false);
         if (version == CurrentSchemaVersion)
         {
             LogService.Info("Schema stamp current (v{Version}) — skipping migration probes", CurrentSchemaVersion);

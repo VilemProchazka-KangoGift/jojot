@@ -84,6 +84,9 @@ public sealed class NoteTab : ObservableObject
         set { _cachedDisplayLabel = null; SetProperty(ref _name, value, NameDependents); }
     }
 
+    // Metadata changes also advance UpdatedAt, but cannot invalidate a text-only undo.
+    internal long ContentRevision { get; private set; }
+
     /// <summary>
     /// Full text content of the note.
     /// </summary>
@@ -100,6 +103,7 @@ public sealed class NoteTab : ObservableObject
 
             _cachedDisplayLabel = null;
             _content = value!;
+            ContentRevision++;
             OnPropertyChanged();
             foreach (var dep in ContentDependents)
                 OnPropertyChanged(dep);

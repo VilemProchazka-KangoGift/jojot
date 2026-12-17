@@ -12,7 +12,6 @@ public sealed partial class MainWindow
     internal static Func<string, bool>? DesktopHasWindow { get; set; }
     internal static Action<string, string>? DesktopReparent { get; set; }
     internal static Func<string, Task>? DesktopReloadTarget { get; set; }
-    internal static Action<MainWindow>? DesktopCloseSource { get; set; }
     internal static Func<string, bool>? DesktopReserveTarget { get; set; }
     internal static Action<string>? DesktopReleaseTarget { get; set; }
     internal static Func<bool>? DesktopShutdownPending { get; set; }
@@ -20,9 +19,29 @@ public sealed partial class MainWindow
     internal static Func<bool>? DesktopMatchingInProgress { get; set; }
     private static int _activeDesktopMoveChecks;
     internal static bool DesktopMoveCheckActive => _activeDesktopMoveChecks > 0;
+    internal static Func<nint, string?> ReadWindowDesktop { get; set; } = VirtualDesktop.GetWindowDesktopId;
     internal static Func<nint, string, bool> DesktopMoveWindow { get; set; } = VirtualDesktop.TryMoveWindowToDesktop;
     private bool _desktopMoveChecking;
     private bool _desktopMoveInitialized;
+    internal bool PlacementUnverified { get; private set; }
+
+    internal void VerifyNewWindowPlacement(nint handle)
+    {
+        if (DesktopGuid == "default" || !Guid.TryParse(DesktopGuid, out _)) return;
+        bool OnTarget() => string.Equals(ReadWindowDesktop(handle), DesktopGuid, StringComparison.OrdinalIgnoreCase);
+        PlacementUnverified = !OnTarget() && (!DesktopMoveWindow(handle, DesktopGuid) || !OnTarget());
+        if (PlacementUnverified) _ = WarnUnverifiedPlacementAsync();
+    }
+
+    private async Task WarnUnverifiedPlacementAsync()
+    {
+        try { await Ready; }
+        catch { return; } // Startup reports its own error.
+        if (PlacementUnverified && !_closing)
+            ShowInfoToast(CoreLabel("Could not place this window on its desktop. Notes remain in their original session.",
+                "Okno se nepodařilo umístit na správnou plochu. Poznámky zůstávají v původní relaci."));
+    }
+
     private Func<string, Task>? _desktopMoveTargetChanged;
 
     internal void InitializeDesktopMovement()
@@ -39,6 +58,13 @@ public sealed partial class MainWindow
     private async void CheckDesktopMove(object? sender, EventArgs args)
     {
         if (!_ready || _closing || DesktopGuid == "default") return;
+        if (PlacementUnverified)
+        {
+            // A failed initial placement is not a user-initiated move.
+            var actual = ReadWindowDesktop(TryGetPlatformHandle()?.Handle ?? 0);
+            PlacementUnverified = !string.Equals(actual, DesktopGuid, StringComparison.OrdinalIgnoreCase);
+            return;
+        }
         if (_desktopMoveChecking)
         {
             try
@@ -73,14 +99,64 @@ public sealed partial class MainWindow
 
     internal async Task ResolveDesktopMoveAsync(nint handle, string target)
     {
+        await WaitForWindowIdleAsync();
+        if (_closing || _closed) return;
         var source = DesktopGuid;
-        await FlushWindowAsync();
+        if (handle != 0)
+        {
+            var current = ReadWindowDesktop(handle);
+            if (current is null || current.Equals(source, StringComparison.OrdinalIgnoreCase)) return;
+            target = current;
+        }
+        // Undo is still available until the modal takes input. Never commit a
+        // pending deletion here while its restore button remains actionable.
+        await FlushEditsAsync();
         if ((await PendingMoveStore.GetPendingMovesAsync()).Any(m => m.WindowId.Equals(source, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException("A previous desktop move needs review before another move can be resolved.");
+            return; // The Recovery panel owns the unresolved marker until it is reviewed.
+        if (_closing || _closed) return;
         // A null destination marks an uncommitted Avalonia decision. WPF recovery skips it;
         // the target remains in memory until the atomic resolution commits and deletes the row.
-        await PendingMoveStore.InsertPendingMoveAsync(source, source, null);
-        if (DesktopRefreshPending is { } refreshPending) await refreshPending();
+        var marker = await PendingMoveStore.InsertPendingMoveAsync(source, source, null);
+        ActiveMoveIds.Add(marker);
+        try
+        {
+            if (DesktopRefreshPending is { } refreshPending) await refreshPending();
+            if (_closing || _closed) return;
+            if (handle != 0)
+            {
+                var current = ReadWindowDesktop(handle);
+                if (current is null || current.Equals(source, StringComparison.OrdinalIgnoreCase))
+                {
+                    await PendingMoveStore.DeletePendingMoveAsync(source);
+                    return;
+                }
+                target = current;
+            }
+            await ShowDesktopMoveDialogAsync(handle, source, target);
+        }
+        finally
+        {
+            _desktopMoveTargetChanged = null;
+            ActiveMoveIds.Remove(marker);
+            if (DesktopRefreshPending is { } refreshPendingAfterClose) await refreshPendingAfterClose();
+        }
+    }
+
+    private void RetireMovedWindow()
+    {
+        // The modal flushed all source edits before the transaction. A second
+        // flush could fail and reactivate a stale editor for the destination rows.
+        _ready = false;
+        StopEditorTimers();
+        UpdateControls();
+        if (ExperimentApp.ManagesStorageLifetime)
+            while (_queuedNewTabs.TryDequeue(out var content))
+                ExperimentApp.QueueCommand(new JoJot.Models.NewTabCommand(content, DesktopGuid));
+        Close();
+    }
+
+    private async Task ShowDesktopMoveDialogAsync(nint handle, string source, string target)
+    {
         var targetInfo = VirtualDesktop.GetDesktops().FirstOrDefault(d => d.Id.Equals(target, StringComparison.OrdinalIgnoreCase));
         var targetLabel = !string.IsNullOrEmpty(targetInfo?.Name) ? targetInfo.Name : targetInfo is null
             ? Strings.Drag_AnotherDesktop : string.Format(Strings.Drag_DesktopN, targetInfo.Index + 1);
@@ -91,6 +167,8 @@ public sealed partial class MainWindow
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         buttons.Children.Add(action);
         buttons.Children.Add(back);
+        var later = new Button { Content = CoreLabel("Review later", "Zkontrolovat později"), IsVisible = false };
+        buttons.Children.Add(later);
         var body = new StackPanel { Margin = new Thickness(18), Spacing = 12 };
         var targetText = new TextBlock { Text = string.Format(Strings.Drag_MovedTo, targetLabel) };
         body.Children.Add(targetText);
@@ -102,20 +180,31 @@ public sealed partial class MainWindow
         var resolved = false;
         var migrated = false;
         var reparented = false;
-        bool? mergeChoice = null;
+        var mergeChoice = false;
         var changing = false;
         var resolving = false;
-        dialog.Closing += (_, e) => { if (!resolved && DesktopShutdownPending?.Invoke() != true) e.Cancel = true; };
+        dialog.Closing += (_, e) =>
+        {
+            if (!resolved && (changing || resolving || migrated || !later.IsVisible) && DesktopShutdownPending?.Invoke() != true)
+                e.Cancel = true;
+        };
+        later.Click += (_, _) =>
+        {
+            if (!changing && !resolving && !migrated && later.IsVisible)
+                dialog.Close(); // Leave the pending marker and the original session intact.
+        };
         void UpdateChoice()
         {
             var conflict = DesktopHasWindow?.Invoke(target) == true;
+            mergeChoice = conflict;
             action.Content = conflict ? Strings.Drag_MergeNotes : Strings.Drag_KeepHere;
             message.Text = conflict ? Strings.Drag_ConflictMessage : Strings.Drag_KeepOrGoMessage;
         }
         UpdateChoice();
-        _desktopMoveTargetChanged = async current =>
+        _desktopMoveTargetChanged = current => resolving ? Task.CompletedTask : ChangeTargetAsync(current);
+        async Task ChangeTargetAsync(string current)
         {
-            if (changing || resolving || resolved || migrated) return;
+            if (changing || resolved || migrated) return;
             changing = true;
             try
             {
@@ -140,29 +229,66 @@ public sealed partial class MainWindow
                 UpdateChoice();
             }
             finally { changing = false; }
-        };
+        }
         action.Click += async (_, _) =>
         {
-            if (changing || resolving) return;
+            if (changing || resolving || resolved) return;
             resolving = true;
             var reserved = false;
+            var sourceReserved = false;
+            var requestedTarget = target;
             try
             {
                 action.IsEnabled = back.IsEnabled = false;
-                if (DesktopReserveTarget is { } reserve && !reserve(target)) return;
-                reserved = true;
-                mergeChoice ??= DesktopHasWindow?.Invoke(target) == true;
+                if (DesktopReserveTarget is { } reserve)
+                {
+                    if (!reserve(source)) return;
+                    sourceReserved = true;
+                    if (!reserve(target)) return;
+                    reserved = true;
+                }
                 if (!migrated)
                 {
-                    await DesktopMoveStore.ResolveAsync(source, target, mergeChoice == true, targetInfo?.Name, targetInfo?.Index);
+                    // The editor stayed usable while the pending marker was being written.
+                    // Capture those edits now that the modal owns input, before target reload.
+                    await FlushWindowAsync();
+                    if (handle != 0)
+                    {
+                        var current = ReadWindowDesktop(handle);
+                        if (current is null)
+                        {
+                            later.IsVisible = true;
+                            hint.Text = Strings.Drag_RetryHint;
+                            return;
+                        }
+                        if (!current.Equals(target, StringComparison.OrdinalIgnoreCase))
+                        {
+                            await ChangeTargetAsync(current);
+                            return;
+                        }
+                    }
+                    // Do not turn the displayed Keep decision into a Merge (or vice versa).
+                    if (mergeChoice != (DesktopHasWindow?.Invoke(target) == true))
+                    {
+                        UpdateChoice();
+                        return;
+                    }
+                    await DesktopMoveStore.ResolveAsync(source, target, mergeChoice, targetInfo?.Name, targetInfo?.Index);
+                    // After commit the old note IDs belong to the destination.
+                    // Defer source IPC until Closed replays it on a fresh owner.
+                    _mergedIntoOtherWindow = mergeChoice;
                     migrated = true;
+                    later.IsVisible = false;
+                    // A disappearing live desktop may have been listed as an orphan while
+                    // this window still owned it. Its notes now belong to the destination.
+                    OrphanSessionResolved?.Invoke(source);
                 }
-                if (mergeChoice == true)
+                if (mergeChoice)
                 {
                     if (DesktopReloadTarget is { } reload) await reload(target);
                     resolved = true;
                     dialog.Close();
-                    DesktopCloseSource?.Invoke(this);
+                    RetireMovedWindow();
                     return;
                 }
                 if (!reparented)
@@ -176,25 +302,46 @@ public sealed partial class MainWindow
                 resolved = true;
                 dialog.Close();
             }
-            catch (Exception ex) { ReportError(ex); }
+            catch (Exception ex)
+            {
+                later.IsVisible = !migrated;
+                if (migrated)
+                {
+                    action.Content = Strings.Drag_Retry;
+                    back.Content = CoreLabel("Close window", "Zavřít okno");
+                    hint.Text = CoreLabel("Notes were moved. Retry loading them or close this window and reopen JoJot.",
+                        "Poznámky byly přesunuty. Zkuste je načíst znovu nebo zavřete okno a znovu otevřete JoJot.");
+                }
+                else hint.Text = ex.Message;
+                ReportError(ex);
+            }
             finally
             {
-                if (reserved) DesktopReleaseTarget?.Invoke(target);
+                if (reserved) DesktopReleaseTarget?.Invoke(requestedTarget);
+                if (sourceReserved) DesktopReleaseTarget?.Invoke(source);
                 resolving = false;
                 action.IsEnabled = back.IsEnabled = true;
             }
         };
         back.Click += async (_, _) =>
         {
+            if (changing || resolving || resolved) return;
+            resolving = true;
+            action.IsEnabled = back.IsEnabled = false;
             try
             {
                 if (migrated)
                 {
-                    hint.Text = Strings.Drag_RetryHint;
+                    // The transaction committed after a full flush under the modal.
+                    // Never write a stale selection or geometry over the new owner's.
+                    resolved = true;
+                    dialog.Close();
+                    RetireMovedWindow();
                     return;
                 }
                 if (!DesktopMoveWindow(handle, source))
                 {
+                    later.IsVisible = true;
                     back.Content = Strings.Drag_Retry;
                     hint.Text = Strings.Drag_RetryHint;
                     return;
@@ -203,13 +350,18 @@ public sealed partial class MainWindow
                 resolved = true;
                 dialog.Close();
             }
-            catch (Exception ex) { ReportError(ex); }
+            catch (Exception ex)
+            {
+                later.IsVisible = !migrated;
+                hint.Text = ex.Message;
+                ReportError(ex);
+            }
+            finally
+            {
+                resolving = false;
+                action.IsEnabled = back.IsEnabled = true;
+            }
         };
-        try { await dialog.ShowDialog(this); }
-        finally
-        {
-            _desktopMoveTargetChanged = null;
-            if (DesktopRefreshPending is { } refreshPendingAfterClose) await refreshPendingAfterClose();
-        }
+        await dialog.ShowDialog(this);
     }
 }
