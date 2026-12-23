@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -18,25 +19,117 @@ public sealed class PanelsTests
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ShortcutsAdaptToWindowSizeAndKeepTheCloseButtonInReach(bool dark)
+    {
+        await using var fixture = new MainWindowTests.WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        var language = PanelLanguage.Current;
+        try
+        {
+            PanelLanguage.Apply(dark ? "en" : "cs");
+            window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+            window.Width = 850;
+            window.Height = 600;
+            await MainWindowTests.WaitForAsync(() => window.Bounds.Width == 850 && window.Bounds.Height == 600,
+                "wide window size");
+            var panel = window.FindControl<Border>("PanelHost")!;
+            var scrim = window.FindControl<Border>("HelpScrim")!;
+            void Show()
+            {
+                window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent,
+                    Key = Key.OemQuestion, KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift });
+                window.UpdateLayout();
+                Assert.True(scrim.IsVisible);
+            }
+            Show();
+            var shell = Assert.IsType<SidePanel>(panel.Child);
+            var labels = shell.Body.GetVisualDescendants().OfType<TextBlock>().ToArray();
+            var tabs = labels.Single(t => t.Text == Strings.Help_SectionTabs);
+            var editor = labels.Single(t => t.Text == Strings.Help_SectionEditor);
+            var last = labels.Single(t => t.Text == Strings.Help_ShowHelp);
+            Point At(Control control) => control.TranslatePoint(default, panel)!.Value;
+            Assert.Equal(24, labels.Count(t => t.Classes.Contains("shortcutKey")));
+            Assert.True(At(editor).X > At(tabs).X + 250);
+            Assert.Equal(At(tabs).Y, At(editor).Y, 1);
+            Assert.True(shell.Scroller.Extent.Height <= shell.Scroller.Viewport.Height + 1);
+
+            window.Width = 320;
+            window.Height = 420;
+            await MainWindowTests.WaitForAsync(() => window.Bounds.Width == 320 && window.Bounds.Height == 420,
+                "minimum window size");
+            window.UpdateLayout();
+            Assert.True(panel.Bounds.Width < window.Bounds.Width);
+            Assert.Equal(At(tabs).X, At(editor).X, 1);
+            Assert.True(At(editor).Y > At(tabs).Y);
+            Assert.True(shell.Scroller.Extent.Height > shell.Scroller.Viewport.Height);
+            var close = panel.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("panelClose"));
+            var headerPosition = At(close);
+            shell.Scroller.ScrollToEnd();
+            window.UpdateLayout();
+            Assert.Equal(headerPosition, At(close));
+            Assert.InRange(At(last).Y, At(shell.Scroller).Y, At(shell.Scroller).Y + shell.Scroller.Bounds.Height - last.Bounds.Height + 1);
+            Assert.All(labels, t => Assert.InRange(At(t).X + t.Bounds.Width, 1, panel.Bounds.Width - 6));
+            Assert.True(close.Bounds.Width >= 28);
+            ClickCenteredClose(window, close);
+            Assert.False(panel.IsVisible);
+            Assert.False(scrim.IsVisible);
+            Show();
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Assert.False(scrim.IsVisible);
+            Show();
+            window.MouseDown(new Point(3, 3), MouseButton.Left);
+            window.MouseUp(new Point(3, 3), MouseButton.Left);
+            Assert.False(scrim.IsVisible);
+        }
+        finally { PanelLanguage.Apply(language); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task PanelCloseGlyphIsCenteredInItsHoverBackground(bool dark)
     {
         await using var fixture = new MainWindowTests.WindowFixture();
         var window = fixture.Open();
         await window.Ready;
         window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
-        ClickMenu(window, "RecoveryMenuItem");
-        var panel = window.FindControl<Border>("PanelHost")!;
-        var close = panel.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("panelClose"));
-        ((IPseudoClasses)close.Classes).Set(":pointerover", true);
+        var previousSessions = MainWindow.OrphanSessionGuids;
+        try
+        {
+            await SessionStore.CreateSessionAsync("unowned", "Old desktop", 1);
+            await NoteStore.InsertNoteAsync("unowned", "Old note", "Text", false, 1);
+            MainWindow.OrphanSessionGuids = () => ["unowned"];
+            ClickMenu(window, "RecoveryMenuItem");
+            var panel = window.FindControl<Border>("PanelHost")!;
+            await MainWindowTests.WaitForAsync(() => panel.GetVisualDescendants().OfType<TextBlock>()
+                .Any(t => t.Text == "Old desktop"), "recovery preview");
+            var close = panel.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("panelClose"));
+            ClickCenteredClose(window, close);
+            Assert.False(panel.IsVisible);
+        }
+        finally { MainWindow.OrphanSessionGuids = previousSessions; }
+    }
+
+    private static void ClickCenteredClose(Window window, Button close)
+    {
         window.UpdateLayout();
+        var point = close.TranslatePoint(new Point(close.Bounds.Width / 2, close.Bounds.Height / 2), window)!.Value;
+        window.MouseMove(point);
+        window.UpdateLayout();
+        Assert.True(close.IsPointerOver);
+        var surface = close.GetVisualDescendants().OfType<ContentPresenter>().Single();
+        Assert.True(window.TryFindResource("c-hover-bg", window.ActualThemeVariant, out var hover));
+        Assert.Equal(hover, surface.Background);
         var glyph = Assert.IsType<PathIcon>(close.Content);
         Assert.NotNull(glyph.Data);
         Assert.True(glyph.Bounds.Width > 0 && glyph.Bounds.Height > 0);
-        var center = glyph.TranslatePoint(new Point(glyph.Bounds.Width / 2, glyph.Bounds.Height / 2), close)!.Value;
-        Assert.InRange(Math.Abs(center.X - close.Bounds.Width / 2), 0, 0.5);
-        Assert.InRange(Math.Abs(center.Y - close.Bounds.Height / 2), 0, 0.5);
-        Click(close);
-        Assert.False(panel.IsVisible);
+        var center = glyph.TranslatePoint(new Point(glyph.Bounds.Width / 2, glyph.Bounds.Height / 2), surface)!.Value;
+        Assert.InRange(Math.Abs(center.X - surface.Bounds.Width / 2), 0, 0.5);
+        Assert.InRange(Math.Abs(center.Y - surface.Bounds.Height / 2), 0, 0.5);
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
     }
 
     [AvaloniaFact]

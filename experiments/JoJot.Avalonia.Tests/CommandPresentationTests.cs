@@ -59,7 +59,8 @@ public sealed class CommandPresentationTests
         var shortcuts = panel.GetVisualDescendants().OfType<TextBlock>()
             .Where(text => text.Classes.Contains("shortcutKey")).ToArray();
         var keys = Assert.Single(shortcuts, text => text.Text == "Ctrl+C");
-        Assert.Contains(Assert.IsType<Grid>(keys.Parent).Children.OfType<TextBlock>(),
+        var badge = Assert.IsType<Border>(keys.Parent);
+        Assert.Contains(Assert.IsType<Grid>(badge.Parent).Children.OfType<TextBlock>(),
             text => text.Text == Strings.Help_Copy);
         Assert.Contains(shortcuts, text => text.Text == "Ctrl+O");
     }

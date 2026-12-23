@@ -81,7 +81,6 @@ public sealed partial class MainWindow
         PanelHost.IsVisible = false;
         PanelHost.HorizontalAlignment = HorizontalAlignment.Right;
         PanelHost.VerticalAlignment = VerticalAlignment.Stretch;
-        PanelHost.MaxHeight = double.PositiveInfinity;
         Editor.Focus();
         return true;
     }
@@ -102,10 +101,10 @@ public sealed partial class MainWindow
         _currentPanel = panel;
         var close = PanelCloseButton(() => DismissSidePanel());
         AutomationProperties.SetName(close, Strings.Common_Cancel);
-        _sidePanel = new SidePanel(title, close, inset: panel == PanelKind.Help ? 24 : 16,
+        _sidePanel = new SidePanel(title, close, inset: panel == PanelKind.Help ? 20 : 16,
             spacing: panel is PanelKind.Help or PanelKind.Preferences ? 0 : 8);
-        PanelHost.Width = panel switch { PanelKind.Help => 348, PanelKind.Preferences => 300, _ => 320 };
-        PanelHost.MaxWidth = Bounds.Width;
+        PanelHost.Width = panel switch { PanelKind.Help => double.NaN, PanelKind.Preferences => 300, _ => 320 };
+        PanelHost.MaxWidth = panel == PanelKind.Help ? 768 : Bounds.Width;
         PanelHost.Child = _sidePanel;
         PanelHost.IsVisible = true;
         close.Focus();

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -12,49 +13,67 @@ public sealed partial class MainWindow
 {
     private void ShowHelp()
     {
-        var body = TogglePanel(PanelKind.Help, Strings.Help_Title)?.Body;
-        if (body is null)
+        var panel = TogglePanel(PanelKind.Help, Strings.Help_Title);
+        if (panel is null)
             return;
 
-        PanelHost.HorizontalAlignment = HorizontalAlignment.Center;
+        PanelHost.HorizontalAlignment = HorizontalAlignment.Stretch;
         PanelHost.VerticalAlignment = VerticalAlignment.Center;
-        PanelHost.MaxHeight = Math.Min(600, Bounds.Height);
         PanelHost.Classes.Add("helpCard");
         HelpScrim.IsVisible = true;
-        body.Children.Add(PreferenceHint(Strings.Help_DismissHint));
         AddHandler(PointerPressedEvent, OnHelpOutsidePressed, RoutingStrategies.Tunnel);
 
-        void AddSection(string title, params (string Keys, string Description)[] shortcuts)
+        var hint = PreferenceHint(Strings.Help_DismissHint);
+        hint.Margin = new Thickness(0, 10, 0, 0);
+        hint.HorizontalAlignment = HorizontalAlignment.Center;
+        panel.SetFixedSections(new Border { Classes = { "panelRule" } }, hint);
+
+        var left = new StackPanel { Spacing = 16 };
+        var right = new StackPanel { Spacing = 16 };
+        var columns = new UniformGrid
         {
-            body.Children.Add(PanelSection(title));
+            Columns = 2, ColumnSpacing = 32, RowSpacing = 16, Children = { left, right },
+        };
+        panel.Body.Children.Add(columns);
+        panel.Body.SizeChanged += (_, e) => columns.Columns = e.NewSize.Width >= 640 ? 2 : 1;
+
+        static void AddSection(StackPanel column, string title, params (string Keys, string Description)[] shortcuts)
+        {
+            var section = new StackPanel { Spacing = 5 };
+            column.Children.Add(section);
+            var heading = PanelSection(title);
+            heading.Margin = new Thickness(0, 0, 0, 3);
+            section.Children.Add(heading);
             foreach (var (keys, description) in shortcuts)
             {
-                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("140,*"), Margin = new Thickness(0, 2) };
-                var keyText = PanelText(keys);
-                keyText.Classes.Add("shortcutKey");
-                keyText.FontSize = 12;
-                var descriptionText = PanelText(description);
-                descriptionText.FontSize = 12;
-                Grid.SetColumn(descriptionText, 1);
-                row.Children.Add(keyText);
-                row.Children.Add(descriptionText);
-                body.Children.Add(row);
+                var action = PanelText(description);
+                action.VerticalAlignment = VerticalAlignment.Center;
+                var key = PanelText(keys);
+                key.Classes.Add("shortcutKey");
+                var badge = new Border { Classes = { "hotkeyBadge", "shortcutBadge" }, Child = key };
+                Grid.SetColumn(badge, 1);
+                section.Children.Add(new Grid
+                {
+                    ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10,
+                    Children = { action, badge },
+                });
             }
         }
 
-        AddSection(Strings.Help_SectionTabs,
+        AddSection(left, Strings.Help_SectionTabs,
             AppCommands.NewTab.HelpEntry, AppCommands.Delete.HelpEntry,
             ("Ctrl+Tab", Strings.Help_NextTab), ("Ctrl+Shift+Tab", Strings.Help_PreviousTab),
-            AppCommands.Rename.HelpEntry, AppCommands.Pin.HelpEntry, AppCommands.CloneTab.HelpEntry);
-        AddSection(Strings.Help_SectionEditor,
+            AppCommands.Rename.HelpEntry, AppCommands.Pin.HelpEntry, AppCommands.CloneTab.HelpEntry,
+            AppCommands.OpenFiles.HelpEntry);
+        AddSection(right, Strings.Help_SectionEditor,
             AppCommands.Undo.HelpEntry, AppCommands.Redo.HelpEntry, ("Ctrl+Shift+Z", Strings.Help_RedoAlt),
             AppCommands.Copy.HelpEntry, AppCommands.Paste.HelpEntry, AppCommands.Cut.HelpEntry,
-            AppCommands.SelectAll.HelpEntry, AppCommands.OpenFiles.HelpEntry,
+            AppCommands.SelectAll.HelpEntry,
             AppCommands.Save.HelpEntry, AppCommands.SaveAs.HelpEntry, AppCommands.Find.HelpEntry);
-        AddSection(Strings.Help_SectionView,
+        AddSection(left, Strings.Help_SectionView,
             ("Ctrl+=", Strings.Help_FontIncrease), ("Ctrl+-", Strings.Help_FontDecrease),
             ("Ctrl+0", Strings.Help_FontReset), ("Ctrl+Scroll", Strings.Help_Zoom));
-        AddSection(Strings.Help_SectionGlobal,
+        AddSection(right, Strings.Help_SectionGlobal,
             (Shortcuts.Current.Label, Strings.Help_FocusMinimize),
             ("Ctrl+Shift+/", Strings.Help_ShowHelp));
     }
