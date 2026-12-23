@@ -91,11 +91,13 @@
     <Setter Property="Background" Value="{DynamicResource c-accent-pressed}" />
     <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
   </Style>
-  <Style Selector="Button.addNote:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.addNote:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                   Button.panelAccent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource c-accent-hover}" />
     <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
   </Style>
-  <Style Selector="Button.addNote:pressed /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.addNote:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                   Button.panelAccent:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource c-accent-pressed}" />
     <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
   </Style>
@@ -346,7 +348,37 @@
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Background" Value="{DynamicResource c-accent}" />
     <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
-    <Setter Property="Padding" Value="12,4" />
+  </Style>
+  <Style Selector="Button.recordShortcut">
+    <Setter Property="MinWidth" Value="88" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.recordShortcut.panelAccent">
+    <Setter Property="ContentTemplate">
+      <DataTemplate x:DataType="x:String">
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Path Width="16" Height="16" VerticalAlignment="Center"
+                Data="M2,3 H14 Q15,3 15,4 V12 Q15,13 14,13 H2 Q1,13 1,12 V4 Q1,3 2,3 Z
+                      M3.5,5.5 h0.3 M6.4,5.5 h0.3 M9.3,5.5 h0.3 M12.2,5.5 h0.3
+                      M3.5,8 h0.3 M6.4,8 h0.3 M9.3,8 h0.3 M12.2,8 h0.3 M5.5,10.5 H10.5"
+                Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.25" StrokeLineCap="Round" />
+          <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+        </StackPanel>
+      </DataTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.recordShortcut:disabled">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+    <Setter Property="Cursor" Value="Arrow" />
+  </Style>
+  <Style Selector="Button.recordShortcut:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
+    <Setter Property="BorderThickness" Value="1" />
   </Style>
   <Style Selector="Button.panelDanger">
     <Setter Property="BorderBrush" Value="{DynamicResource c-danger-border}" />
@@ -408,11 +440,23 @@
     <Setter Property="Foreground" Value="{DynamicResource c-accent}" />
   </Style>
   <Style Selector="Border.hotkeyBadge">
-    <Setter Property="Padding" Value="8,4" />
-    <Setter Property="CornerRadius" Value="7" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BorderBrush" Value="{DynamicResource c-text-muted}" />
-    <Setter Property="Background" Value="{DynamicResource c-tab-bg}" />
+    <Setter Property="Padding" Value="7,3" />
+    <Setter Property="MinWidth" Value="27" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="BorderThickness" Value="1,1,1,2" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
+    <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
+  </Style>
+  <Style Selector="Border.hotkeyBadge TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.hotkeyPrompt">
+    <Setter Property="Foreground" Value="{DynamicResource c-accent}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Border#PanelHost">
     <Setter Property="Background" Value="{DynamicResource c-win-bg}" />

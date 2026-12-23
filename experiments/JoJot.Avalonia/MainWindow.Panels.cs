@@ -28,7 +28,7 @@ public sealed partial class MainWindow
 
     private bool _recordingGlobalShortcut;
     private Button? _recordShortcutButton;
-    private TextBlock? _globalShortcutDisplay;
+    private WrapPanel? _globalShortcutDisplay;
 
     private async Task InitializePanelsAsync()
     {
@@ -262,19 +262,18 @@ public sealed partial class MainWindow
 
         body.Children.Add(PanelSection(Strings.Pref_SectionShortcuts));
         body.Children.Add(PreferenceLabel(Strings.Pref_GlobalHotkey));
-        _globalShortcutDisplay = PanelText(CurrentGlobalShortcut?.Invoke() ?? "Win+Shift+N");
-        _globalShortcutDisplay.VerticalAlignment = VerticalAlignment.Center;
+        _globalShortcutDisplay = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, LineSpacing = 4 };
         _recordShortcutButton = PanelButton(Strings.Pref_HotkeyRecord, ToggleShortcutRecording);
-        _recordShortcutButton.Classes.Add("panelAccent");
+        _recordShortcutButton.Classes.Add("recordShortcut");
         _recordShortcutButton.IsEnabled = RecordGlobalShortcutAsync is not null;
-        var shortcut = new Border { Child = _globalShortcutDisplay, Classes = { "hotkeyBadge" } };
+        RefreshShortcutDisplay();
         Grid.SetColumn(_recordShortcutButton, 1);
         body.Children.Add(new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8,
-            Children = { shortcut, _recordShortcutButton },
+            Children = { _globalShortcutDisplay, _recordShortcutButton },
         });
-        body.Children.Add(PreferenceHint(Strings.Pref_HotkeyHint));
+        body.Children.Add(PreferenceHint(_recordShortcutButton.IsEnabled ? Strings.Pref_HotkeyHint : Strings.Pref_HotkeyUnavailable));
         var shortcuts = PanelButton(Strings.Help_Title, ShowHelp);
         shortcuts.Margin = new Thickness(0, 0, 0, 16);
         body.Children.Add(shortcuts);
@@ -384,6 +383,37 @@ public sealed partial class MainWindow
             await window.RefreshLanguageAsync();
     }
 
+    private void RefreshShortcutDisplay()
+    {
+        if (_globalShortcutDisplay is not { } display || _recordShortcutButton is not { } button)
+            return;
+
+        button.Classes.Set("panelAccent", !_recordingGlobalShortcut);
+        button.Content = _recordingGlobalShortcut ? Strings.Common_Cancel : Strings.Pref_HotkeyRecord;
+        var shortcut = _recordingGlobalShortcut ? Strings.Pref_HotkeyPressKeys : CurrentGlobalShortcut?.Invoke() ?? "Win + Shift + N";
+        AutomationProperties.SetName(display, shortcut);
+        display.Children.Clear();
+        if (_recordingGlobalShortcut)
+        {
+            display.Children.Add(new TextBlock { Text = shortcut, Classes = { "hotkeyPrompt" } });
+            return;
+        }
+
+        // FormatHotkey separates keys with spaces around the plus. A literal '+' can itself be a key.
+        foreach (var key in shortcut.Split(" + ", StringSplitOptions.RemoveEmptyEntries))
+        {
+            var cap = new Border { Classes = { "hotkeyBadge" }, Child = PanelText(key) };
+            if (display.Children.Count == 0)
+                display.Children.Add(cap);
+            else
+                display.Children.Add(PanelRow(new TextBlock
+                {
+                    Text = "+", Classes = { "panelHint" }, Margin = new Thickness(6, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                }, cap));
+        }
+    }
+
     private void ToggleShortcutRecording()
     {
         if (_recordingGlobalShortcut)
@@ -395,7 +425,7 @@ public sealed partial class MainWindow
         if (_recordShortcutButton is null || RecordGlobalShortcutAsync is null)
             return;
         _recordingGlobalShortcut = true;
-        _recordShortcutButton.Content = Strings.Pref_HotkeyPressKeys;
+        RefreshShortcutDisplay();
         PauseGlobalShortcut?.Invoke(true);
         _recordShortcutButton.Focus();
     }
@@ -405,8 +435,7 @@ public sealed partial class MainWindow
         if (!_recordingGlobalShortcut)
             return;
         _recordingGlobalShortcut = false;
-        if (_recordShortcutButton is not null)
-            _recordShortcutButton.Content = Strings.Pref_HotkeyRecord;
+        RefreshShortcutDisplay();
         PauseGlobalShortcut?.Invoke(false);
     }
 
@@ -438,8 +467,7 @@ public sealed partial class MainWindow
                 {
                     if (!await record(e.Key, modifiers))
                         ShowInfoToast(Strings.Toast_HotkeyInUse);
-                    if (_globalShortcutDisplay is not null)
-                        _globalShortcutDisplay.Text = CurrentGlobalShortcut?.Invoke();
+                    RefreshShortcutDisplay();
                 });
             }
         }

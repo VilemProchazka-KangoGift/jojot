@@ -476,6 +476,10 @@ namespace JoJot.Resources {
             get { return ResourceManager.GetString("Pref_HotkeyRecord", resourceCulture)!; }
         }
 
+        public static string Pref_HotkeyUnavailable {
+            get { return ResourceManager.GetString("Pref_HotkeyUnavailable", resourceCulture)!; }
+        }
+
         public static string Pref_Language {
             get { return ResourceManager.GetString("Pref_Language", resourceCulture)!; }
         }

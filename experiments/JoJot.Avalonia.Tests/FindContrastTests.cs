@@ -8,6 +8,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
+using JoJot.Resources;
 using JoJot.Services;
 using Xunit;
 
@@ -15,6 +16,62 @@ namespace JoJot.AvaloniaExperiment.Tests;
 
 public sealed class FindContrastTests
 {
+    [AvaloniaTheory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task HotkeyRecordButtonRemainsLegible(bool dark, bool available)
+    {
+        var previousRecord = MainWindow.RecordGlobalShortcutAsync;
+        var previousShortcut = MainWindow.CurrentGlobalShortcut;
+        try
+        {
+            MainWindow.RecordGlobalShortcutAsync = available ? (_, _) => Task.FromResult(true) : null;
+            MainWindow.CurrentGlobalShortcut = () => "Ctrl + Shift + +";
+            await using var fixture = new MainWindowTests.WindowFixture();
+            var window = fixture.Open();
+            await window.Ready;
+            window.Height = 720;
+            window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+            window.FindControl<MenuItem>("PreferencesMenuItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            var panel = window.FindControl<Border>("PanelHost")!;
+            Button? record = null;
+            await MainWindowTests.WaitForAsync(() => (record = panel.GetVisualDescendants().OfType<Button>()
+                .SingleOrDefault(b => Equals(b.Content, Strings.Pref_HotkeyRecord))) is not null, "global hotkey button");
+            window.UpdateLayout();
+            Assert.Equal(available, record!.IsEffectivelyEnabled);
+            Assert.Equal(1, record.Opacity);
+            var hint = available ? Strings.Pref_HotkeyHint : Strings.Pref_HotkeyUnavailable;
+            Assert.Contains(panel.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == hint);
+            var keycaps = panel.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("hotkeyBadge"));
+            Assert.Equal(new[] { "Ctrl", "Shift", "+" }, keycaps.Select(b => Assert.IsType<TextBlock>(b.Child).Text));
+            var presenter = record.GetVisualDescendants().OfType<ContentPresenter>().Single();
+            var icon = record.GetVisualDescendants().OfType<global::Avalonia.Controls.Shapes.Path>().Single();
+            var label = record.GetVisualDescendants().OfType<TextBlock>().Single();
+            void CheckContrast()
+            {
+                var background = Brush(presenter.Background);
+                Assert.True(Contrast(background, Brush(label.Foreground)) >= 4.5);
+                Assert.True(Contrast(background, Brush(icon.Stroke)) >= 3);
+            }
+            CheckContrast();
+            var point = record.TranslatePoint(new Point(record.Bounds.Width / 2, record.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(point);
+            CheckContrast();
+            window.MouseDown(point, MouseButton.Left);
+            Assert.Equal(available, record.IsPressed);
+            CheckContrast();
+            window.MouseMove(new Point(-1, -1));
+            window.MouseUp(new Point(-1, -1), MouseButton.Left);
+        }
+        finally
+        {
+            MainWindow.RecordGlobalShortcutAsync = previousRecord;
+            MainWindow.CurrentGlobalShortcut = previousShortcut;
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]

@@ -303,19 +303,28 @@ public sealed class PanelsTests
             await MainWindowTests.WaitForAsync(() => panel.GetVisualDescendants().OfType<Button>()
                 .Any(button => Equals(button.Content, Strings.Pref_HotkeyRecord)), "record button");
             var record = FindButton(panel, Strings.Pref_HotkeyRecord);
+            string?[] Keycaps() => panel.GetVisualDescendants().OfType<Border>()
+                .Where(b => b.Classes.Contains("hotkeyBadge")).Select(b => Assert.IsType<TextBlock>(b.Child).Text).ToArray();
+            Assert.Equal(new[] { "Win", "Shift", "N" }, Keycaps());
             Click(record);
-            Assert.Equal(Strings.Pref_HotkeyPressKeys, record.Content);
+            Assert.Equal(Strings.Common_Cancel, record.Content);
+            Assert.Contains(panel.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == Strings.Pref_HotkeyPressKeys);
+            Assert.Empty(Keycaps());
             PressKey(window, Key.F9, KeyModifiers.None);
             Assert.Empty(keys);
             PressKey(window, Key.Escape, KeyModifiers.None);
             Assert.Equal(Strings.Pref_HotkeyRecord, record.Content);
+            Assert.Equal(new[] { "Win", "Shift", "N" }, Keycaps());
             Assert.True(panel.IsVisible);
 
             Click(record);
+            Click(record);
+            Assert.Equal(Strings.Pref_HotkeyRecord, record.Content);
+            Click(record);
             PressKey(window, Key.F9, KeyModifiers.Control);
             Assert.Equal((Key.F9, KeyModifiers.Control), Assert.Single(keys));
-            Assert.Equal(new[] { true, false, true, false }, pauses);
-            Assert.Contains(panel.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Ctrl + F9");
+            Assert.Equal(new[] { true, false, true, false, true, false }, pauses);
+            Assert.Equal(new[] { "Ctrl", "F9" }, Keycaps());
         }
         finally
         {
