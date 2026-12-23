@@ -457,6 +457,12 @@
     <Setter Property="Background" Value="{DynamicResource c-win-bg}" />
     <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
   </Style>
+  <Style Selector="Border.fontStepper">
+    <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="7" />
+  </Style>
   <Style Selector="Image.aboutLogo">
     <Setter Property="Source" Value="/Assets/jojot.png" />
     <!-- The logo has 12 transparent pixels at the left of its 256 px canvas. -->

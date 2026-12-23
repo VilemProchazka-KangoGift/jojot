@@ -16,7 +16,7 @@ public sealed partial class MainWindow
 {
     private string? _currentPanel;
     private StackPanel? _panelBody;
-    private TextBlock? _fontSizeDisplay;
+    private Action? _refreshFontSize;
     private bool _recoveryBusy;
 
     internal static Func<IReadOnlyCollection<string>>? OrphanSessionGuids { get; set; }
@@ -37,6 +37,11 @@ public sealed partial class MainWindow
         SetEditorWrap(true);
         SetAutosaveInterval(500);
         ApplyTheme(await PreferenceStore.GetPreferenceAsync("theme"));
+        RecoveryMenuItem.Icon = MenuIcon("RecoverGlyph");
+        CleanupMenuItem.Icon = MenuIcon("CleanupGlyph");
+        OpenFilesMenuItem.Icon = MenuIcon("OpenFolderGlyph");
+        PreferencesMenuItem.Icon = MenuIcon("PreferencesGlyph");
+        ExitMenuItem.Icon = MenuIcon("ExitGlyph");
         PreferencesMenuItem.Header = Strings.Menu_Preferences;
         CleanupMenuItem.Header = Strings.Menu_Cleanup;
         RecoveryMenuItem.Header = Strings.Menu_Recover;
@@ -52,15 +57,9 @@ public sealed partial class MainWindow
     {
         var size = (int)Math.Clamp(value, 8, 32);
         Editor.FontSize = size;
-        UpdateFontSizeDisplay();
+        _refreshFontSize?.Invoke();
         await PreferenceStore.SetPreferenceAsync("font_size", size.ToString(CultureInfo.InvariantCulture));
         ShowInfoToast($"{Math.Round(size * 100.0 / 13)}%");
-    }
-
-    private void UpdateFontSizeDisplay()
-    {
-        if (_fontSizeDisplay is not null)
-            _fontSizeDisplay.Text = $"{Math.Round(Editor.FontSize * 100.0 / 13)}%";
     }
 
     private IEnumerable<MainWindow> PanelWindows() =>
@@ -89,7 +88,7 @@ public sealed partial class MainWindow
         StopShortcutRecording();
         _currentPanel = null;
         _panelBody = null;
-        _fontSizeDisplay = null;
+        _refreshFontSize = null;
         _recordShortcutButton = null;
         _globalShortcutDisplay = null;
         HelpScrim.IsVisible = false;
@@ -206,7 +205,6 @@ public sealed partial class MainWindow
             return;
 
         body.Children.Add(PanelSection(Strings.Pref_SectionLanguage));
-        body.Children.Add(PreferenceLabel(Strings.Pref_Language));
         var english = PanelAsyncButton("English", () => ChangePanelLanguageAsync("en"));
         var czech = PanelAsyncButton("Česky", () => ChangePanelLanguageAsync("cs"));
         english.Classes.Set("active", PanelLanguage.Current == "en");
@@ -242,37 +240,9 @@ public sealed partial class MainWindow
         themes.Margin = new Thickness(0, 0, 0, 16);
         body.Children.Add(themes);
 
-        body.Children.Add(PreferenceLabel(Strings.Pref_FontSize));
-        _fontSizeDisplay = PanelText("");
-        _fontSizeDisplay.HorizontalAlignment = HorizontalAlignment.Center;
-        _fontSizeDisplay.VerticalAlignment = VerticalAlignment.Center;
-        UpdateFontSizeDisplay();
-        var decrease = PanelAsyncButton("-", () => SetEditorFontAsync(Editor.FontSize - 1));
-        var increase = PanelAsyncButton("+", () => SetEditorFontAsync(Editor.FontSize + 1));
-        decrease.FontWeight = increase.FontWeight = FontWeight.Bold;
-        decrease.FontSize = increase.FontSize = 14;
-        foreach (var button in new[] { decrease, increase })
-        {
-            button.Classes.Remove("panelButton");
-            button.Classes.Add("iconButton");
-            button.Focusable = true;
-        }
-        Grid.SetColumn(_fontSizeDisplay, 1);
-        Grid.SetColumn(increase, 2);
-        body.Children.Add(new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Children = { decrease, _fontSizeDisplay, increase },
-        });
-        var reset = PanelAsyncButton(Strings.Pref_FontReset, () => SetEditorFontAsync(13));
-        reset.Classes.Remove("panelButton");
-        reset.Classes.Add("toastUndo");
-        reset.HorizontalAlignment = HorizontalAlignment.Center;
-        reset.FontSize = 11;
-        reset.Margin = new Thickness(0, 4, 0, 16);
-        body.Children.Add(reset);
+        body.Children.Add(CreateFontSizeRow());
 
         body.Children.Add(PanelSection(CoreLabel("STARTUP", "SPUŠTĚNÍ")));
-        body.Children.Add(PreferenceLabel(CoreLabel("On startup", "Při spuštění")));
         Button lastNote = null!;
         Button newNote = null!;
         async Task SetStartupNoteAsync(string value)
@@ -323,6 +293,56 @@ public sealed partial class MainWindow
             ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12,
             Children = { new Image { Classes = { "aboutLogo" } }, details },
         });
+    }
+
+    private Grid CreateFontSizeRow()
+    {
+        Button FontButton(string glyph, string label, Func<Task> click)
+        {
+            var button = new Button
+            {
+                Classes = { "iconButton" }, Focusable = true,
+                Content = new global::Avalonia.Controls.Shapes.Path
+                {
+                    Classes = { "noteGlyph" }, Data = (Geometry)Resources[glyph]!, StrokeThickness = 1.5,
+                },
+            };
+            LabelToolbarButton(button, label, label);
+            button.Click += async (_, _) => await RunPanelActionAsync(click);
+            return button;
+        }
+
+        var decrease = FontButton("FontDecreaseGlyph", Strings.Help_FontDecrease, () => SetEditorFontAsync(Editor.FontSize - 1));
+        var increase = FontButton("FontIncreaseGlyph", Strings.Help_FontIncrease, () => SetEditorFontAsync(Editor.FontSize + 1));
+        var reset = FontButton("FontResetGlyph", Strings.Help_FontReset, () => SetEditorFontAsync(13));
+        var value = new TextBlock
+        {
+            Width = 48, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            FontWeight = FontWeight.SemiBold,
+        };
+        _refreshFontSize = () =>
+        {
+            value.Text = $"{Math.Round(Editor.FontSize * 100.0 / 13)}%";
+            decrease.IsEnabled = Editor.FontSize > 8;
+            increase.IsEnabled = Editor.FontSize < 32;
+            reset.IsEnabled = Editor.FontSize != 13;
+        };
+        _refreshFontSize();
+
+        var label = PanelText(Strings.Pref_FontSize);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var stepper = new Border
+        {
+            Classes = { "fontStepper" },
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { decrease, value, increase } },
+        };
+        Grid.SetColumn(stepper, 1);
+        Grid.SetColumn(reset, 2);
+        return new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 6, Margin = new Thickness(0, 0, 0, 16),
+            Children = { label, stepper, reset },
+        };
     }
 
     private static TextBlock PreferenceLabel(string label) =>

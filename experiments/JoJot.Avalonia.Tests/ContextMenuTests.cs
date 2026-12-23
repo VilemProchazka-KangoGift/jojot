@@ -15,6 +15,59 @@ namespace JoJot.AvaloniaExperiment.Tests;
 
 public sealed class ContextMenuTests
 {
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HamburgerUsesTheSamePaletteAndIconsWithOrWithoutRecovery(bool dark)
+    {
+        await using var fixture = new MainWindowTests.WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        var theme = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        window.RequestedThemeVariant = theme;
+        var button = window.FindControl<Button>("HamburgerButton")!;
+        var flyout = Assert.IsType<MenuFlyout>(button.Flyout);
+        var recovery = window.FindControl<MenuItem>("RecoveryMenuItem")!;
+        var preferences = window.FindControl<MenuItem>("PreferencesMenuItem")!;
+        Color BrushColor(IBrush? brush) => Assert.IsAssignableFrom<ISolidColorBrush>(brush).Color;
+        Color ColorFor(string key)
+        {
+            Assert.True(window.TryFindResource(key, theme, out var value));
+            return BrushColor(Assert.IsAssignableFrom<IBrush>(value));
+        }
+
+        foreach (var showRecovery in new[] { false, true })
+        {
+            recovery.IsVisible = showRecovery;
+            flyout.ShowAt(button);
+            var inside = new Point(34, 12);
+            await MainWindowTests.WaitForAsync(() => preferences.TranslatePoint(inside, window) is { } point &&
+                window.InputHitTest(point) is Visual target && preferences.IsVisualAncestorOf(target), "main menu ready for input");
+            var menu = preferences.FindAncestorOfType<MenuFlyoutPresenter>()!;
+            menu.UpdateLayout();
+            var surface = menu.GetVisualDescendants().OfType<Border>().First();
+            Assert.Equal(ColorFor("c-win-bg"), BrushColor(surface.Background));
+            Assert.Equal(ColorFor("c-border"), BrushColor(surface.BorderBrush));
+            var visible = menu.Items.OfType<Control>().Where(c => c.IsVisible).ToArray();
+            Assert.IsType<MenuItem>(visible.First());
+            Assert.Equal(showRecovery ? 5 : 4, visible.OfType<MenuItem>().Count());
+            Assert.All(visible.OfType<MenuItem>(), item =>
+            {
+                var icon = Assert.IsType<global::Avalonia.Controls.Shapes.Path>(item.Icon);
+                Assert.NotNull(icon.Data);
+                Assert.Equal(ColorFor("c-accent"), BrushColor(icon.Stroke));
+            });
+            Assert.Equal(Key.O, window.FindControl<MenuItem>("OpenFilesMenuItem")!.InputGesture!.Key);
+            window.MouseMove(preferences.TranslatePoint(inside, window)!.Value);
+            await MainWindowTests.WaitForAsync(() => preferences.IsPointerOver, "preferences hover");
+            var highlight = preferences.GetVisualDescendants().OfType<Border>().First();
+            Assert.Equal(ColorFor("c-hover-bg"), BrushColor(highlight.Background));
+            Assert.True(highlight.TranslatePoint(default, menu)!.Value.X >= 5);
+            window.MouseMove(new Point(1, 1));
+            flyout.Hide();
+        }
+    }
+
     [AvaloniaFact]
     public async Task EditorRightClickRespectsSelectionAndUsesEditorCommands()
     {

@@ -184,7 +184,17 @@ public sealed class PanelsTests
         var logo = panel.GetVisualDescendants().OfType<Image>().Single(i => i.Classes.Contains("aboutLogo"));
         Assert.NotNull(logo.Source);
         Assert.Equal(new Size(64, 64), logo.Bounds.Size);
-        var decrease = FindButton(panel, "-");
+        var labels = panel.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToArray();
+        Assert.Contains("LANGUAGE", labels);
+        Assert.Contains("STARTUP", labels);
+        Assert.DoesNotContain("Language", labels);
+        Assert.DoesNotContain("On startup", labels);
+        Assert.Single(labels, label => label == "100%");
+        Button FontButton(string name) => panel.GetVisualDescendants().OfType<Button>()
+            .Single(button => global::Avalonia.Automation.AutomationProperties.GetName(button) == name);
+        var decrease = FontButton(Strings.Help_FontDecrease);
+        var reset = FontButton(Strings.Help_FontReset);
+        Assert.False(reset.IsEnabled);
         Assert.Contains("iconButton", decrease.Classes);
         ((IPseudoClasses)decrease.Classes).Set(":pointerover", true);
         var toolbar = window.FindControl<Button>("FindButton")!;
@@ -196,12 +206,17 @@ public sealed class PanelsTests
         Click(theme);
         await MainWindowTests.WaitForAsync(() => window.RequestedThemeVariant == ThemeVariant.Dark, "apply dark theme");
 
-        Click(FindButton(panel, "+"));
+        Click(FontButton(Strings.Help_FontIncrease));
         var editor = Assert.IsType<TextBox>(window.FindControl<TextBox>("Editor"));
         await MainWindowTests.WaitForAsync(() => editor.FontSize == 14 &&
             window.FindControl<TextBlock>("ToastText")?.Text == "108%", "increase and persist editor font");
         Assert.Equal("dark", await PreferenceStore.GetPreferenceAsync("theme"));
         Assert.Equal("14", await PreferenceStore.GetPreferenceAsync("font_size"));
+        Assert.True(reset.IsEnabled);
+        Click(reset);
+        await MainWindowTests.WaitForAsync(() => editor.FontSize == 13 && !reset.IsEnabled &&
+            window.FindControl<TextBlock>("ToastText")?.Text == "100%", "reset editor font");
+        Assert.Equal("13", await PreferenceStore.GetPreferenceAsync("font_size"));
 
         Click(FindButton(panel, "New note"));
         await MainWindowTests.WaitForAsync(() => FindButton(panel, "New note").Classes.Contains("active"), "startup choice selected");
@@ -246,6 +261,7 @@ public sealed class PanelsTests
             .Any(text => text.Text == "Motiv"), "Czech preferences live");
         Assert.Empty(window.OwnedWindows);
         Assert.Equal("cs", await PreferenceStore.GetPreferenceAsync("language"));
+        Assert.DoesNotContain(panel.GetVisualDescendants().OfType<TextBlock>(), t => t.Text is "Jazyk" or "Při spuštění");
         Assert.NotEqual(originalPlaceholder, query.PlaceholderText);
         var wholeWord = find.GetVisualDescendants().OfType<CheckBox>().Single(control => control.Name == "FindWholeWord");
         Assert.Equal("Celá slova", global::Avalonia.Automation.AutomationProperties.GetName(wholeWord));

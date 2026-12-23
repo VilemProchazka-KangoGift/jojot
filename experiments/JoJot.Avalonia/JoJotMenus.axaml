@@ -1,51 +1,60 @@
 <Styles xmlns="https://github.com/avaloniaui">
-  <Style Selector="ContextMenu">
+  <!-- ContextMenu and the hamburger's MenuFlyoutPresenter both derive from MenuBase. -->
+  <Style Selector=":is(MenuBase)">
     <Setter Property="Background" Value="{DynamicResource c-win-bg}" />
     <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
     <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Padding" Value="5" />
   </Style>
-  <Style Selector="ContextMenu MenuItem">
+  <Style Selector="MenuFlyoutPresenter MenuItem">
+    <Setter Property="Margin" Value="5,0" />
+  </Style>
+  <Style Selector=":is(MenuBase) MenuItem">
     <Setter Property="CornerRadius" Value="5" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
     <Setter Property="Padding" Value="9,6" />
     <Setter Property="MinHeight" Value="30" />
   </Style>
-  <Style Selector="ContextMenu MenuItem:pointerover">
+  <Style Selector=":is(MenuBase) MenuItem:pointerover, :is(MenuBase) MenuItem:selected">
     <Setter Property="Background" Value="{DynamicResource c-hover-bg}" />
     <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
   </Style>
-  <Style Selector="ContextMenu MenuItem:pressed">
+  <Style Selector=":is(MenuBase) MenuItem:pressed">
     <Setter Property="Background" Value="{DynamicResource c-selected-bg}" />
   </Style>
-  <Style Selector="ContextMenu MenuItem:disabled">
+  <Style Selector=":is(MenuBase) MenuItem:selected /template/ Border#PART_LayoutRoot,
+                   :is(MenuBase) MenuItem:pointerover /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{CompiledBinding $parent[MenuItem].Background}" />
+  </Style>
+  <Style Selector=":is(MenuBase) MenuItem:disabled">
     <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
     <Setter Property="Opacity" Value="0.85" />
   </Style>
-  <Style Selector="ContextMenu MenuItem /template/ TextBlock#PART_InputGestureText,
-                   ContextMenu MenuItem:disabled /template/ TextBlock#PART_InputGestureText,
-                   ContextMenu MenuItem:disabled /template/ AccessText">
+  <Style Selector=":is(MenuBase) MenuItem /template/ TextBlock#PART_InputGestureText,
+                   :is(MenuBase) MenuItem:disabled /template/ TextBlock#PART_InputGestureText,
+                   :is(MenuBase) MenuItem:disabled /template/ AccessText">
     <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
   </Style>
-  <Style Selector="ContextMenu MenuItem /template/ ContentPresenter#PART_HeaderPresenter,
-                   ContextMenu MenuItem:disabled /template/ ContentPresenter#PART_HeaderPresenter">
+  <Style Selector=":is(MenuBase) MenuItem /template/ ContentPresenter#PART_HeaderPresenter,
+                   :is(MenuBase) MenuItem:selected /template/ ContentPresenter#PART_HeaderPresenter,
+                   :is(MenuBase) MenuItem:disabled /template/ ContentPresenter#PART_HeaderPresenter">
     <Setter Property="Foreground" Value="{CompiledBinding $parent[MenuItem].Foreground}" />
   </Style>
-  <Style Selector="ContextMenu MenuItem PathIcon.menuFill">
+  <Style Selector=":is(MenuBase) MenuItem PathIcon.menuFill">
     <Setter Property="Foreground" Value="{DynamicResource c-accent}" />
   </Style>
-  <Style Selector="ContextMenu MenuItem:disabled PathIcon.menuFill">
+  <Style Selector=":is(MenuBase) MenuItem:disabled PathIcon.menuFill">
     <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
   </Style>
-  <Style Selector="ContextMenu MenuItem Path.menuOutline">
+  <Style Selector=":is(MenuBase) MenuItem Path.menuOutline">
     <Setter Property="Stroke" Value="{DynamicResource c-accent}" />
   </Style>
-  <Style Selector="ContextMenu MenuItem:disabled Path.menuOutline">
+  <Style Selector=":is(MenuBase) MenuItem:disabled Path.menuOutline">
     <Setter Property="Stroke" Value="{DynamicResource c-text-muted}" />
   </Style>
-  <Style Selector="ContextMenu Separator">
+  <Style Selector=":is(MenuBase) Separator">
     <Setter Property="Background" Value="{DynamicResource c-border}" />
     <Setter Property="Margin" Value="8,4" />
   </Style>
