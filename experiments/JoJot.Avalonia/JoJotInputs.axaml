@@ -1,87 +1,64 @@
 <Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Style Selector="TextBox.inlineRename">
-    <Setter Property="Height" Value="22" />
-    <Setter Property="MinHeight" Value="0" />
-    <Setter Property="MinWidth" Value="0" />
-    <Setter Property="Padding" Value="4,0" />
-    <Setter Property="CornerRadius" Value="5" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
-    <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
+  <Style Selector="TextBox.noteSearch, TextBox.panelInput, TextBox.inlineRename, TextBox.noteEditor">
     <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
-    <Setter Property="PlaceholderForeground" Value="{DynamicResource c-text-muted}" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
-  </Style>
-  <Style Selector="TextBox.noteSearch, TextBox.panelInput">
-    <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
-    <Setter Property="PlaceholderForeground" Value="{DynamicResource c-text-muted}" />
-    <Setter Property="Background" Value="{DynamicResource c-sidebar-bg}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="0" />
-    <Setter Property="Padding" Value="8,4" />
-    <Setter Property="FontSize" Value="12" />
-    <Setter Property="MinWidth" Value="0" />
-    <Setter Property="MinHeight" Value="0" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
-  </Style>
-  <Style Selector="TextBox.noteSearch, TextBox.panelInput, TextBox.inlineRename">
     <Setter Property="CaretBrush" Value="{DynamicResource c-text-primary}" />
     <Setter Property="SelectionBrush" Value="{DynamicResource c-accent}" />
     <Setter Property="SelectionForegroundBrush" Value="{DynamicResource c-on-accent}" />
   </Style>
-  <!-- Fluent changes the template border directly on hover and focus. Keep the
-       field's own surface and thickness in all three states. -->
-  <Style Selector="TextBox:not(.noteEditor) /template/ Border#PART_BorderElement,
-                   TextBox:not(.noteEditor):pointerover /template/ Border#PART_BorderElement,
+  <Style Selector="TextBox.noteSearch, TextBox.panelInput, TextBox.inlineRename">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="PlaceholderForeground" Value="{DynamicResource c-text-muted}" />
+    <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="7" />
+  </Style>
+  <Style Selector="TextBox.inlineRename">
+    <Setter Property="Height" Value="22" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="CornerRadius" Value="5" />
+  </Style>
+  <Style Selector="TextBox.noteSearch">
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <!-- Fluent 2 binds the idle surface and placeholder to the TextBox, but
+       assigns the hover and focus brushes directly to its border. -->
+  <Style Selector="TextBox:not(.noteEditor):pointerover /template/ Border#PART_BorderElement,
                    TextBox:not(.noteEditor):focus /template/ Border#PART_BorderElement">
     <Setter Property="Background" Value="{CompiledBinding $parent[TextBox].Background}" />
-    <Setter Property="BorderThickness" Value="1" />
-  </Style>
-  <Style Selector="TextBox:not(.noteEditor):pointerover /template/ Border#PART_BorderElement">
     <Setter Property="BorderBrush" Value="{DynamicResource c-field-hover}" />
   </Style>
   <Style Selector="TextBox:not(.noteEditor):focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="BorderBrush" Value="{DynamicResource c-field-focus}" />
   </Style>
   <Style Selector="TextBox.panelInput">
-    <Setter Property="CornerRadius" Value="7" />
     <Setter Property="Background" Value="{DynamicResource c-tab-bg}" />
     <Setter Property="Padding" Value="6,5" />
     <Setter Property="FontSize" Value="13" />
   </Style>
   <Style Selector="TextBox.noteEditor">
-    <Setter Property="SelectionBrush" Value="{DynamicResource c-accent}" />
-    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource c-on-accent}" />
-    <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
     <!-- Leave the outer 6 DIPs for resizing. Keep text padding independent of the rails. -->
     <Setter Property="Padding" Value="24,0,6,6" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="0" />
     <Setter Property="Background" Value="{DynamicResource c-editor-bg}" />
-    <Setter Property="CaretBrush" Value="{DynamicResource c-text-primary}" />
   </Style>
   <Style Selector="TextBox.noteEditor /template/ ScrollViewer#PART_ScrollViewer /template/ ScrollContentPresenter#PART_ContentPresenter">
     <Setter Property="Margin" Value="0,20,18,14" />
-  </Style>
-  <Style Selector="TextBox.noteSearch">
-    <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
-    <Setter Property="CornerRadius" Value="7" />
   </Style>
   <Style Selector="TextBox.noteEditor.findActive">
     <Setter Property="SelectionBrush" Value="{DynamicResource c-find-match-active-bg}" />
     <Setter Property="SelectionForegroundBrush" Value="{DynamicResource c-find-match-active-fg}" />
   </Style>
-  <Style Selector="TextBox.noteEditor /template/ Border#PART_BorderElement,
-                   TextBox.noteEditor:pointerover /template/ Border#PART_BorderElement,
+  <Style Selector="TextBox.noteEditor:pointerover /template/ Border#PART_BorderElement,
                    TextBox.noteEditor:focus /template/ Border#PART_BorderElement,
                    TextBox.noteEditor:disabled /template/ Border#PART_BorderElement">
     <Setter Property="Background" Value="{DynamicResource c-editor-bg}" />
     <Setter Property="BorderThickness" Value="0" />
-  </Style>
-  <Style Selector="TextBox:not(.noteEditor) /template/ TextBlock#PART_Placeholder">
-    <Setter Property="Opacity" Value="1" />
-    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
   </Style>
   <Style Selector="TextBox.findField">
     <Setter Property="Height" Value="29" />
@@ -97,12 +74,15 @@
     <Setter Property="Height" Value="30" />
     <Setter Property="Padding" Value="3,0" />
     <Setter Property="TextAlignment" Value="Center" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="ComboBox.cleanupUnits">
     <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
     <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
     <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
+  </Style>
+  <!-- Change the units surface in the same frame as the text on theme switches. -->
+  <Style Selector="ComboBox.cleanupUnits /template/ Border#Background">
+    <Setter Property="Transitions" Value="{x:Null}" />
   </Style>
   <Style Selector="ComboBox.cleanupUnits:pointerover /template/ Border#Background,
                    ComboBox.cleanupUnits:focus /template/ Border#Background">

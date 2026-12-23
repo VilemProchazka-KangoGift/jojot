@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -29,12 +30,6 @@ public sealed class ContextMenuTests
         var flyout = Assert.IsType<MenuFlyout>(button.Flyout);
         var recovery = window.FindControl<MenuItem>("RecoveryMenuItem")!;
         var preferences = window.FindControl<MenuItem>("PreferencesMenuItem")!;
-        Color BrushColor(IBrush? brush) => Assert.IsAssignableFrom<ISolidColorBrush>(brush).Color;
-        Color ColorFor(string key)
-        {
-            Assert.True(window.TryFindResource(key, theme, out var value));
-            return BrushColor(Assert.IsAssignableFrom<IBrush>(value));
-        }
 
         foreach (var showRecovery in new[] { false, true })
         {
@@ -46,8 +41,8 @@ public sealed class ContextMenuTests
             var menu = preferences.FindAncestorOfType<MenuFlyoutPresenter>()!;
             menu.UpdateLayout();
             var surface = menu.GetVisualDescendants().OfType<Border>().First();
-            Assert.Equal(ColorFor("c-win-bg"), BrushColor(surface.Background));
-            Assert.Equal(ColorFor("c-border"), BrushColor(surface.BorderBrush));
+            Assert.Equal(ThemeColor(window, "c-win-bg"), ColorOf(surface.Background));
+            Assert.Equal(ThemeColor(window, "c-border"), ColorOf(surface.BorderBrush));
             var visible = menu.Items.OfType<Control>().Where(c => c.IsVisible).ToArray();
             Assert.IsType<MenuItem>(visible.First());
             Assert.Equal(showRecovery ? 5 : 4, visible.OfType<MenuItem>().Count());
@@ -55,14 +50,15 @@ public sealed class ContextMenuTests
             {
                 var icon = Assert.IsType<global::Avalonia.Controls.Shapes.Path>(item.Icon);
                 Assert.NotNull(icon.Data);
-                Assert.Equal(ColorFor("c-accent"), BrushColor(icon.Stroke));
+                Assert.Equal(ThemeColor(window, "c-accent"), ColorOf(icon.Stroke));
             });
             Assert.Equal(Key.O, window.FindControl<MenuItem>("OpenFilesMenuItem")!.InputGesture!.Key);
             window.MouseMove(preferences.TranslatePoint(inside, window)!.Value);
             await MainWindowTests.WaitForAsync(() => preferences.IsPointerOver, "preferences hover");
             var highlight = preferences.GetVisualDescendants().OfType<Border>().First();
-            Assert.Equal(ColorFor("c-hover-bg"), BrushColor(highlight.Background));
-            Assert.True(highlight.TranslatePoint(default, menu)!.Value.X >= 5);
+            Assert.Equal(ThemeColor(window, "c-hover-bg"), ColorOf(highlight.Background));
+            Assert.InRange(highlight.TranslatePoint(default, menu)!.Value.X, 5, 7);
+            AssertCompactMenuItem(preferences);
             window.MouseMove(new Point(1, 1));
             flyout.Hide();
         }
@@ -116,17 +112,56 @@ public sealed class ContextMenuTests
         var list = window.FindControl<ListBox>("NoteList")!;
         var editor = window.FindControl<TextBox>("Editor")!;
         var note = Assert.IsType<NoteTab>(list.SelectedItem);
+        editor.Text = "sample";
+        editor.SelectAll();
         var tabMenu = window.BuildTabContextMenu(note);
         Assert.Contains(tabMenu.Items.OfType<MenuItem>(), item => Equals(item.Header, Strings.Ctx_Save) && item.InputGesture?.Key == Key.S);
         foreach (var menu in new[] { tabMenu, editor.ContextMenu! })
         {
             menu.Open(menu == tabMenu ? list : editor);
             menu.UpdateLayout();
-            Assert.True(window.TryFindResource("c-win-bg", theme, out var surface));
             var border = menu.GetVisualDescendants().OfType<Border>().First();
-            Assert.Equal(Assert.IsAssignableFrom<ISolidColorBrush>(surface).Color, Assert.IsAssignableFrom<ISolidColorBrush>(border.Background).Color);
-            Assert.All(menu.Items.OfType<MenuItem>(), item => Assert.NotNull(item.Icon));
+            Assert.Equal(ThemeColor(window, "c-win-bg"), ColorOf(border.Background));
+            Assert.Equal(ThemeColor(window, "c-border"), ColorOf(border.BorderBrush));
+            Assert.All(menu.Items.OfType<MenuItem>(), item =>
+            {
+                Assert.NotNull(item.Icon);
+                AssertCompactMenuItem(item);
+            });
+            var command = menu.Items.OfType<MenuItem>().First(item => item.IsEnabled && item.InputGesture is not null);
+            var parts = command.GetVisualDescendants().ToArray();
+            var highlight = parts.OfType<Border>().Single(b => b.Name == "PART_LayoutRoot");
+            var header = parts.OfType<ContentPresenter>().Single(p => p.Name == "PART_HeaderPresenter");
+            var shortcut = parts.OfType<TextBlock>().Single(t => t.Name == "PART_InputGestureText");
+            Assert.Equal(ThemeColor(window, "c-text-muted"), ColorOf(shortcut.Foreground));
+            command.IsSelected = true;
+            menu.UpdateLayout();
+            Assert.Equal(ThemeColor(window, "c-hover-bg"), ColorOf(highlight.Background));
+            Assert.Equal(ThemeColor(window, "c-text-primary"), ColorOf(header.Foreground));
+            Assert.Equal(ThemeColor(window, "c-text-muted"), ColorOf(shortcut.Foreground));
+            command.IsSelected = false;
+            command.IsEnabled = false;
+            Assert.Equal(ThemeColor(window, "c-text-muted"), ColorOf(header.Foreground));
+            Assert.Equal(ThemeColor(window, "c-text-muted"), ColorOf(shortcut.Foreground));
             menu.Close();
         }
+    }
+
+    private static Color ThemeColor(MainWindow window, string key)
+    {
+        Assert.True(window.TryFindResource(key, window.ActualThemeVariant, out var value));
+        return ColorOf(Assert.IsAssignableFrom<IBrush>(value));
+    }
+
+    private static Color ColorOf(IBrush? brush) => Assert.IsAssignableFrom<ISolidColorBrush>(brush).Color;
+
+    private static void AssertCompactMenuItem(MenuItem item)
+    {
+        Assert.InRange(item.Bounds.Height, 30, 31);
+        var parts = item.GetVisualDescendants().OfType<Control>().ToArray();
+        var icon = parts.Single(c => c.Name == "PART_IconPresenter");
+        var header = parts.Single(c => c.Name == "PART_HeaderPresenter");
+        double CenterY(Control part) => part.TranslatePoint(new Point(0, part.Bounds.Height / 2), item)!.Value.Y;
+        Assert.InRange(Math.Abs(CenterY(icon) - CenterY(header)), 0, 1);
     }
 }

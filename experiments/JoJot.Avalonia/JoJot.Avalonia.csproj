@@ -19,7 +19,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.2" />
     <InternalsVisibleTo Include="JoJot.Avalonia.Tests" />
     <AvaloniaResource Include="Assets/jojot.ico" />
     <AvaloniaResource Include="Assets/jojot.png" />

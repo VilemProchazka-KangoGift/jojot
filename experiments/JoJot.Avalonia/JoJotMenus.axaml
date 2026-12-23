@@ -1,14 +1,14 @@
-<Styles xmlns="https://github.com/avaloniaui">
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <!-- MenuBase already provides the inset for both flyouts and context menus. -->
+    <Thickness x:Key="MenuFlyoutItemMargin">0</Thickness>
+  </Styles.Resources>
   <!-- ContextMenu and the hamburger's MenuFlyoutPresenter both derive from MenuBase. -->
   <Style Selector=":is(MenuBase)">
     <Setter Property="Background" Value="{DynamicResource c-win-bg}" />
     <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
     <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
-    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Padding" Value="5" />
-  </Style>
-  <Style Selector="MenuFlyoutPresenter MenuItem">
-    <Setter Property="Margin" Value="5,0" />
   </Style>
   <Style Selector=":is(MenuBase) MenuItem">
     <Setter Property="CornerRadius" Value="5" />
@@ -19,7 +19,6 @@
   </Style>
   <Style Selector=":is(MenuBase) MenuItem:pointerover, :is(MenuBase) MenuItem:selected">
     <Setter Property="Background" Value="{DynamicResource c-hover-bg}" />
-    <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
   </Style>
   <Style Selector=":is(MenuBase) MenuItem:pressed">
     <Setter Property="Background" Value="{DynamicResource c-selected-bg}" />
@@ -32,13 +31,13 @@
     <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
     <Setter Property="Opacity" Value="0.85" />
   </Style>
-  <Style Selector=":is(MenuBase) MenuItem /template/ TextBlock#PART_InputGestureText,
+  <!-- Both states need a trigger to take precedence over Fluent 2's shortcut brush. -->
+  <Style Selector=":is(MenuBase) MenuItem:not(:disabled) /template/ TextBlock#PART_InputGestureText,
                    :is(MenuBase) MenuItem:disabled /template/ TextBlock#PART_InputGestureText,
                    :is(MenuBase) MenuItem:disabled /template/ AccessText">
     <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
   </Style>
-  <Style Selector=":is(MenuBase) MenuItem /template/ ContentPresenter#PART_HeaderPresenter,
-                   :is(MenuBase) MenuItem:selected /template/ ContentPresenter#PART_HeaderPresenter,
+  <Style Selector=":is(MenuBase) MenuItem:selected /template/ ContentPresenter#PART_HeaderPresenter,
                    :is(MenuBase) MenuItem:disabled /template/ ContentPresenter#PART_HeaderPresenter">
     <Setter Property="Foreground" Value="{CompiledBinding $parent[MenuItem].Foreground}" />
   </Style>

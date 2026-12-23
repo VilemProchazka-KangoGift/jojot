@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Themes.Fluent;
+using Avalonia.Themes.Fluent2;
 using JoJot.Services;
 using JoJot.AvaloniaExperiment.Platform;
 using Avalonia.Threading;
@@ -356,7 +356,7 @@ internal sealed class ExperimentApp : Application
     public override void Initialize()
     {
         StartupTrace.Mark("styles-start");
-        Styles.Add(new FluentTheme());
+        Styles.Add(new Fluent2Theme());
         StartupTrace.Mark("styles-ready");
     }
 

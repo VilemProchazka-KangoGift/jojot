@@ -15,8 +15,6 @@
   </Style>
   <Style Selector="Button.segment.active:disabled">
     <Setter Property="Opacity" Value="1" />
-    <Setter Property="Background" Value="{DynamicResource c-accent}" />
-    <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
   </Style>
   <Style Selector="Button.recordShortcut">
     <Setter Property="MinWidth" Value="88" />
@@ -40,10 +38,7 @@
   </Style>
   <Style Selector="Button.recordShortcut:disabled">
     <Setter Property="Opacity" Value="1" />
-    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
     <Setter Property="Cursor" Value="Arrow" />
-  </Style>
-  <Style Selector="Button.recordShortcut:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
     <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
     <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
@@ -85,11 +80,6 @@
   <Style Selector="Border#PanelHost.helpCard">
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="BorderThickness" Value="0" />
-  </Style>
-  <Style Selector="Button.segment.active:disabled /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource c-accent}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
-    <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
   </Style>
   <Style Selector="Border.fontStepper">
     <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />

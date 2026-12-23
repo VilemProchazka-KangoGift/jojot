@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using Xunit;
 
@@ -46,6 +47,9 @@ public sealed class SelectionMenuTests
         var button = window.FindControl<Button>(cut ? "SelectionCut" : "SelectionCopy")!;
         var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
         window.MouseMove(point);
+        var action = button.GetVisualDescendants().OfType<ContentPresenter>().Single();
+        Assert.True(window.TryFindResource("c-selection-hover", window.ActualThemeVariant, out var hover));
+        Assert.Equal(Assert.IsAssignableFrom<ISolidColorBrush>(hover).Color, Assert.IsAssignableFrom<ISolidColorBrush>(action.Background).Color);
         window.MouseDown(point, MouseButton.Left);
         window.MouseUp(point, MouseButton.Left);
         Assert.False(menu.IsVisible);

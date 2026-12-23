@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Themes.Fluent2;
 using Avalonia.VisualTree;
 using JoJot.Resources;
 using JoJot.Services;
@@ -16,6 +17,66 @@ namespace JoJot.AvaloniaExperiment.Tests;
 
 public sealed class FindContrastTests
 {
+    [AvaloniaFact]
+    public void ApplicationUsesFluent2()
+    {
+        Assert.Single(Application.Current!.Styles.OfType<Fluent2Theme>());
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PreferencesKeepSegmentAndCloseButtonColorsWhenHovered(bool dark)
+    {
+        await using var fixture = new MainWindowTests.WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        window.FindControl<MenuItem>("PreferencesMenuItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var panel = window.FindControl<Border>("PanelHost")!;
+        await MainWindowTests.WaitForAsync(() => panel.GetVisualDescendants().OfType<SegmentedChoice>().Any(), "language selector");
+        window.UpdateLayout();
+
+        var buttons = panel.GetVisualDescendants().OfType<Button>().ToArray();
+        var language = buttons.Single(b => Equals(b.Content, "English"));
+        var close = buttons.Single(b => b.Classes.Contains("panelClose"));
+        var selected = buttons.Single(b => Equals(b.Content, Strings.Pref_ThemeSystem));
+        var other = buttons.Single(b => Equals(b.Content, Strings.Pref_ThemeDark));
+        Assert.False(language.IsEffectivelyEnabled);
+        Assert.Equal(1, language.Opacity);
+        Assert.Equal(new Thickness(1), language.BorderThickness);
+        Assert.True(selected.IsEffectivelyEnabled);
+        Assert.True(other.IsEffectivelyEnabled);
+        foreach (var button in new[] { language, selected, other, close })
+        {
+            var presenter = button.GetVisualDescendants().OfType<ContentPresenter>().Single();
+            var active = button.Classes.Contains("active");
+            var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(point);
+            if (button.IsEffectivelyEnabled) Assert.True(button.IsPointerOver);
+            Assert.Equal(Resource(active ? "c-accent" : "c-hover-bg"), Brush(presenter.Background));
+            Assert.Equal(Resource(active ? "c-on-accent" : "c-toolbar-icon-hover"), Brush(presenter.Foreground));
+            if (button == close)
+            {
+                var icon = Assert.IsType<PathIcon>(button.Content);
+                var center = icon.TranslatePoint(new Point(icon.Bounds.Width / 2, icon.Bounds.Height / 2), button)!.Value;
+                Assert.InRange(Math.Abs(center.X - button.Bounds.Width / 2), 0, 0.5);
+                Assert.InRange(Math.Abs(center.Y - button.Bounds.Height / 2), 0, 0.5);
+            }
+            if (!button.IsEffectivelyEnabled) continue;
+            window.MouseDown(point, MouseButton.Left);
+            Assert.Equal(Resource(active ? "c-accent" : "c-selected-bg"), Brush(presenter.Background));
+            window.MouseMove(new Point(-1, -1));
+            window.MouseUp(new Point(-1, -1), MouseButton.Left);
+        }
+
+        Color Resource(string key)
+        {
+            Assert.True(window.TryFindResource(key, window.ActualThemeVariant, out var value));
+            return Brush((IBrush)value!);
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(true, true)]
     [InlineData(true, false)]
@@ -48,19 +109,22 @@ public sealed class FindContrastTests
             var presenter = record.GetVisualDescendants().OfType<ContentPresenter>().Single();
             var icon = record.GetVisualDescendants().OfType<global::Avalonia.Controls.Shapes.Path>().Single();
             var label = record.GetVisualDescendants().OfType<TextBlock>().Single();
-            void CheckContrast()
+            void CheckContrast(string state)
             {
                 var background = Brush(presenter.Background);
+                var key = available ? state : "c-chrome-field-bg";
+                Assert.True(window.TryFindResource(key, window.ActualThemeVariant, out var expected));
+                Assert.Equal(Brush((IBrush)expected!), background);
                 Assert.True(Contrast(background, Brush(label.Foreground)) >= 4.5);
                 Assert.True(Contrast(background, Brush(icon.Stroke)) >= 3);
             }
-            CheckContrast();
+            CheckContrast("c-accent");
             var point = record.TranslatePoint(new Point(record.Bounds.Width / 2, record.Bounds.Height / 2), window)!.Value;
             window.MouseMove(point);
-            CheckContrast();
+            CheckContrast("c-accent-hover");
             window.MouseDown(point, MouseButton.Left);
             Assert.Equal(available, record.IsPressed);
-            CheckContrast();
+            CheckContrast("c-accent-pressed");
             window.MouseMove(new Point(-1, -1));
             window.MouseUp(new Point(-1, -1), MouseButton.Left);
         }
@@ -89,12 +153,21 @@ public sealed class FindContrastTests
         var search = window.FindControl<TextBox>("SearchBox")!;
         window.UpdateLayout();
         var field = search.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_BorderElement");
+        var placeholder = search.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "PART_Placeholder");
+        Assert.Equal(1, placeholder.Opacity);
+        Assert.Equal(Resource("c-text-muted"), Brush(placeholder.Foreground));
+        Assert.Equal(Resource("c-border"), Brush(field.BorderBrush));
+        Assert.Equal(new Thickness(1), field.BorderThickness);
         window.MouseMove(search.TranslatePoint(new Point(18, 12), window)!.Value);
         Assert.True(search.IsPointerOver);
         Assert.Equal(Resource("c-field-hover"), Brush(field.BorderBrush));
         Assert.Equal(Resource("c-chrome-field-bg"), Brush(field.Background));
         search.Focus();
         Assert.Equal(Resource("c-field-focus"), Brush(field.BorderBrush));
+        Assert.Equal(Resource("c-chrome-field-bg"), Brush(field.Background));
+        Assert.Equal(Resource("c-accent"), Brush(search.SelectionBrush));
+        Assert.Equal(Resource("c-on-accent"), Brush(search.SelectionForegroundBrush));
+        Assert.Equal(Resource("c-text-primary"), Brush(search.CaretBrush));
         Assert.Equal(new Thickness(1), field.BorderThickness);
         Assert.True(Contrast(Brush(field.BorderBrush), Brush(field.Background)) >= 3);
 
@@ -130,8 +203,36 @@ public sealed class FindContrastTests
         ((IPseudoClasses)delete.Classes).Set(":pointerover", true);
         Assert.Equal(Resource("c-danger-hover"), Brush(presenter.Background));
         Assert.True(Contrast(Brush(presenter.Foreground), Brush(presenter.Background)) >= 4.5);
+        ((IPseudoClasses)delete.Classes).Set(":pressed", true);
+        Assert.Equal(Resource("c-danger-pressed"), Brush(presenter.Background));
+        Assert.Equal(Resource("c-danger-text"), Brush(presenter.Foreground));
         var preview = panel.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Classes.Contains("cleanupPreview"));
         Assert.True(preview.Bounds.Height >= 60);
+    }
+
+    [AvaloniaFact]
+    public async Task CleanupUnitsChangeTextAndSurfaceTogetherOnThemeSwitch()
+    {
+        await using var fixture = new MainWindowTests.WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        window.RequestedThemeVariant = ThemeVariant.Light;
+        window.FindControl<MenuItem>("CleanupMenuItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var panel = window.FindControl<Border>("PanelHost")!;
+        await MainWindowTests.WaitForAsync(() => panel.GetVisualDescendants().OfType<ComboBox>().Any(), "cleanup units");
+        window.UpdateLayout();
+        var units = panel.GetVisualDescendants().OfType<ComboBox>().Single();
+        var surface = units.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Background");
+        var label = units.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == Strings.Cleanup_UnitDays);
+        foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light })
+        {
+            window.RequestedThemeVariant = theme;
+            window.UpdateLayout();
+            // The first frame must be readable even if the native compositor is animating.
+            Assert.True(window.TryFindResource("c-chrome-field-bg", theme, out var expected));
+            Assert.Equal(Brush((IBrush)expected!), Brush(surface.Background));
+            Assert.True(Contrast(Brush(label.Foreground), Brush(surface.Background)) >= 4.5);
+        }
     }
 
     [AvaloniaFact]
@@ -219,9 +320,11 @@ public sealed class FindContrastTests
                 window.MouseMove(point);
                 Assert.True(button.IsPointerOver);
                 var presenter = button.GetVisualDescendants().OfType<ContentPresenter>().Single();
+                Assert.Equal(Resource(name == "AddButton" ? "c-accent-hover" : "c-hover-bg"), Brush(presenter.Background));
                 Assert.True(Contrast(Brush(presenter.Background), Brush(presenter.Foreground)) >= 4.5);
                 window.MouseDown(point, MouseButton.Left);
                 Assert.True(button.IsPressed);
+                Assert.Equal(Resource(name == "AddButton" ? "c-accent-pressed" : "c-selected-bg"), Brush(presenter.Background));
                 Assert.True(Contrast(Brush(presenter.Background), Brush(presenter.Foreground)) >= 4.5);
                 window.MouseMove(new Point(-1, -1));
                 window.MouseUp(new Point(-1, -1), MouseButton.Left);
