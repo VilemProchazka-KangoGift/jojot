@@ -115,6 +115,34 @@ public sealed partial class MainWindowTests
         Assert.Same(normal, glyph.Data);
     }
 
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SelectedTabOnlyShowsDeleteDuringPointerHover(bool pinned)
+    {
+        await using var fixture = new WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        var list = Find<ListBox>(window, "NoteList");
+        var note = Assert.IsType<NoteTab>(list.SelectedItem);
+        if (pinned)
+        {
+            var pin = Find<Button>(window, "PinButton");
+            Click(pin);
+            await WaitForAsync(() => note.Pinned && pin.IsEffectivelyEnabled, "pin saved");
+        }
+        window.UpdateLayout();
+        var row = Assert.IsType<ListBoxItem>(list.ContainerFromItem(note));
+        var delete = row.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("closeAction"));
+        Assert.True(row.IsSelected);
+        Assert.False(delete.IsVisible);
+        window.MouseMove(row.TranslatePoint(new Point(42, 18), window)!.Value);
+        Assert.True(delete.IsVisible);
+        window.MouseMove(new Point(window.Bounds.Width / 2, window.Bounds.Height / 2));
+        Assert.False(delete.IsVisible);
+        Assert.True(row.IsSelected);
+    }
+
     [AvaloniaFact]
     public async Task InlineRenameFitsTheTitleRowWithLongTextAndNarrowSidebar()
     {
@@ -772,6 +800,9 @@ public sealed partial class MainWindowTests
         Assert.InRange(scrollbar.Bounds.Width, 1, 10);
         var row = Assert.IsType<ListBoxItem>(list.ContainerFromItem(created));
         var close = row.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("closeAction"));
+        Assert.False(close.IsVisible);
+        ((IPseudoClasses)row.Classes).Set(":pointerover", true);
+        window.UpdateLayout();
         Assert.True(close.IsVisible);
         var closeRight = close.TranslatePoint(new Point(close.Bounds.Width, 0), scroll);
         var scrollbarLeft = scrollbar.TranslatePoint(default, scroll);

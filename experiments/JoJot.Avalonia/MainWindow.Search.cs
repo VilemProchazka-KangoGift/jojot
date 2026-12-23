@@ -95,10 +95,8 @@ public sealed partial class MainWindow
         _findWhole = wholeWord;
         _findCount = count;
 
-        var close = FindActionButton("×", CoreLabel("Close find", "Zavřít hledání"), HideFindPanel);
-        close.Classes.Remove("panelButton");
-        close.Classes.Add("iconButton");
-        close.Classes.Add("panelClose");
+        var close = PanelCloseButton(HideFindPanel);
+        LabelFindControl(close, CoreLabel("Close find", "Zavřít hledání"));
         var header = new DockPanel();
         DockPanel.SetDock(close, Dock.Right);
         header.Children.Add(close);

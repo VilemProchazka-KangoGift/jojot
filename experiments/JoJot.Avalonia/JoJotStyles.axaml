@@ -231,7 +231,7 @@
     <Setter Property="IsVisible" Value="False" />
   </Style>
   <Style Selector="ListBoxItem:pointerover Button.unpinnedAction, ListBoxItem:selected Button.unpinnedAction,
-                   ListBoxItem:pointerover Button.closeAction, ListBoxItem:selected Button.closeAction">
+                   ListBoxItem:pointerover Button.closeAction">
     <Setter Property="IsVisible" Value="True" />
   </Style>
   <Style Selector="Border.pinnedBoundaryDrop">
@@ -334,8 +334,6 @@
     <Setter Property="Padding" Value="6,4" />
   </Style>
   <Style Selector="Button.panelClose">
-    <Setter Property="HorizontalContentAlignment" Value="Right" />
-    <Setter Property="VerticalContentAlignment" Value="Top" />
     <Setter Property="Width" Value="22" />
     <Setter Property="Height" Value="22" />
     <Setter Property="Focusable" Value="True" />

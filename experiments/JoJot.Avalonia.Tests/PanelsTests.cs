@@ -15,6 +15,30 @@ namespace JoJot.AvaloniaExperiment.Tests;
 
 public sealed class PanelsTests
 {
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PanelCloseGlyphIsCenteredInItsHoverBackground(bool dark)
+    {
+        await using var fixture = new MainWindowTests.WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        ClickMenu(window, "RecoveryMenuItem");
+        var panel = window.FindControl<Border>("PanelHost")!;
+        var close = panel.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("panelClose"));
+        ((IPseudoClasses)close.Classes).Set(":pointerover", true);
+        window.UpdateLayout();
+        var glyph = Assert.IsType<PathIcon>(close.Content);
+        Assert.NotNull(glyph.Data);
+        Assert.True(glyph.Bounds.Width > 0 && glyph.Bounds.Height > 0);
+        var center = glyph.TranslatePoint(new Point(glyph.Bounds.Width / 2, glyph.Bounds.Height / 2), close)!.Value;
+        Assert.InRange(Math.Abs(center.X - close.Bounds.Width / 2), 0, 0.5);
+        Assert.InRange(Math.Abs(center.Y - close.Bounds.Height / 2), 0, 0.5);
+        Click(close);
+        Assert.False(panel.IsVisible);
+    }
+
     [AvaloniaFact]
     public async Task FindNavigationAndOptionsShareOneRowAndWholeWordStillFiltersMatches()
     {

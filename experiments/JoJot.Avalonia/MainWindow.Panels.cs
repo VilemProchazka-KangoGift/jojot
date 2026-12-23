@@ -117,10 +117,7 @@ public sealed partial class MainWindow
         if (FindHost.IsVisible)
             HideFindPanel();
         _currentPanel = panel;
-        var close = PanelButton("×", () => DismissSidePanel());
-        close.Classes.Remove("panelButton");
-        close.Classes.Add("iconButton");
-        close.Classes.Add("panelClose");
+        var close = PanelCloseButton(() => DismissSidePanel());
         AutomationProperties.SetName(close, Strings.Common_Cancel);
         var header = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 8) };
         DockPanel.SetDock(close, Dock.Right);
@@ -145,6 +142,13 @@ public sealed partial class MainWindow
         PanelHost.IsVisible = true;
         close.Focus();
         return _panelBody;
+    }
+
+    private static Button PanelCloseButton(Action click)
+    {
+        var button = new Button { Content = new PathIcon(), Classes = { "iconButton", "panelClose" } };
+        button.Click += (_, _) => click();
+        return button;
     }
 
     private static Button PanelButton(string label, Action click)
