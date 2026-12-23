@@ -130,7 +130,7 @@ public sealed partial class MainWindow
         _panelBody = new StackPanel
         {
             Spacing = panel is "help" or "preferences" ? 0 : 8,
-            Margin = panel is "preferences" or "recovery" ? new Thickness(0, 0, 12, 0) : default,
+            Margin = new Thickness(0, 0, 22, 0),
         };
         var inset = panel == "help" ? 24 : 16;
         var layout = new DockPanel { Margin = new Thickness(inset), LastChildFill = true };
@@ -140,6 +140,8 @@ public sealed partial class MainWindow
         layout.Children.Add(header);
         layout.Children.Add(new ScrollViewer
         {
+            // Extend only the scroller into the panel padding, aligning its rail with the editor.
+            Margin = new Thickness(0, 0, 6 - inset, 0),
             Content = _panelBody, HorizontalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
         });
         PanelHost.Child = layout;

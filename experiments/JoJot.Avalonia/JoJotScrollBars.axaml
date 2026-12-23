@@ -1,0 +1,90 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <ControlTheme x:Key="ScrollPage" TargetType="RepeatButton">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent" />
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+  </Styles.Resources>
+
+  <!-- The full track width is draggable. Only the inner mark changes size on hover. -->
+  <Style Selector="ScrollBar:vertical, ScrollBar:horizontal">
+    <Setter Property="Cursor" Value="Arrow" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid Background="Transparent">
+          <Border Name="Rail" Background="{DynamicResource c-scroll-rail}" CornerRadius="1" IsHitTestVisible="False" />
+          <Track Name="PART_Track" Orientation="{TemplateBinding Orientation}" Minimum="{TemplateBinding Minimum}"
+                 Maximum="{TemplateBinding Maximum}" ViewportSize="{TemplateBinding ViewportSize}"
+                 Value="{CompiledBinding $parent[ScrollBar].Value, Mode=TwoWay}">
+            <Track.DecreaseButton>
+              <RepeatButton Name="PART_PageUpButton" Theme="{StaticResource ScrollPage}" />
+            </Track.DecreaseButton>
+            <Track.IncreaseButton>
+              <RepeatButton Name="PART_PageDownButton" Theme="{StaticResource ScrollPage}" />
+            </Track.IncreaseButton>
+            <Track.Thumb>
+              <Thumb>
+                <Thumb.Template>
+                  <ControlTemplate>
+                    <Grid Background="Transparent">
+                      <Border Name="Grip" Background="{DynamicResource c-scroll-thumb}" CornerRadius="4" />
+                    </Grid>
+                  </ControlTemplate>
+                </Thumb.Template>
+              </Thumb>
+            </Track.Thumb>
+          </Track>
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ScrollBar:vertical">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Margin" Value="0,6" />
+  </Style>
+  <Style Selector="ScrollBar:horizontal">
+    <Setter Property="Height" Value="14" />
+    <Setter Property="Margin" Value="6,0" />
+  </Style>
+  <Style Selector="ScrollBar:vertical /template/ Track">
+    <Setter Property="IsDirectionReversed" Value="True" />
+  </Style>
+  <Style Selector="ScrollBar:vertical /template/ Border#Rail">
+    <Setter Property="Width" Value="2" />
+  </Style>
+  <Style Selector="ScrollBar:horizontal /template/ Border#Rail">
+    <Setter Property="Height" Value="2" />
+  </Style>
+  <Style Selector="ScrollBar:vertical /template/ Thumb">
+    <Setter Property="MinHeight" Value="28" />
+  </Style>
+  <Style Selector="ScrollBar:horizontal /template/ Thumb">
+    <Setter Property="MinWidth" Value="28" />
+  </Style>
+  <Style Selector="ScrollBar:vertical /template/ Thumb /template/ Border#Grip">
+    <Setter Property="Width" Value="4" />
+  </Style>
+  <Style Selector="ScrollBar:horizontal /template/ Thumb /template/ Border#Grip">
+    <Setter Property="Height" Value="4" />
+  </Style>
+  <Style Selector="ScrollBar:vertical /template/ Thumb:pointerover /template/ Border#Grip,
+                   ScrollBar:vertical /template/ Thumb:pressed /template/ Border#Grip">
+    <Setter Property="Width" Value="8" />
+  </Style>
+  <Style Selector="ScrollBar:horizontal /template/ Thumb:pointerover /template/ Border#Grip,
+                   ScrollBar:horizontal /template/ Thumb:pressed /template/ Border#Grip">
+    <Setter Property="Height" Value="8" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb:pointerover /template/ Border#Grip">
+    <Setter Property="Background" Value="{DynamicResource c-accent}" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb:pressed /template/ Border#Grip">
+    <Setter Property="Background" Value="{DynamicResource c-scroll-drag}" />
+  </Style>
+</Styles>

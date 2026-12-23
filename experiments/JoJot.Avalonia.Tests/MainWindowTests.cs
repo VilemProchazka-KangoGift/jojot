@@ -45,9 +45,8 @@ public sealed partial class MainWindowTests
         Assert.True(bar.IsVisible);
         var thumb = bar.GetVisualDescendants().OfType<Thumb>().Single()
             .GetVisualDescendants().OfType<Border>().Single();
-        var arrows = bar.GetVisualDescendants().OfType<PathIcon>().ToArray();
-        Assert.Equal(2, arrows.Length);
-        var appearance = (thumb.Background, arrows[0].Foreground, arrows[1].Foreground);
+        var rail = bar.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Rail");
+        var appearance = (thumb.Background, rail.Background, thumb.Bounds.Width, rail.Bounds.Width);
         var add = Find<Button>(window, "AddButton");
         var menu = Find<Button>(window, "HamburgerButton");
         var search = Find<TextBox>(window, "SearchBox");
@@ -68,7 +67,7 @@ public sealed partial class MainWindowTests
                 Click(pin);
                 Assert.False(add.IsEffectivelyEnabled);
                 window.UpdateLayout();
-                Assert.Equal(appearance, (thumb.Background, arrows[0].Foreground, arrows[1].Foreground));
+                Assert.Equal(appearance, (thumb.Background, rail.Background, thumb.Bounds.Width, rail.Bounds.Width));
                 Assert.Equal(before, (add.Opacity, menu.Opacity, presenter.Background, presenter.Foreground,
                     field.Background, field.BorderBrush, field.Opacity, search.Foreground));
             }
@@ -797,7 +796,7 @@ public sealed partial class MainWindowTests
         Assert.Equal(pins, list.SelectedIndex);
         var scrollbar = scroll.GetVisualDescendants().OfType<ScrollBar>().Single(bar => bar.Name == "PART_VerticalScrollBar");
         Assert.True(scrollbar.IsVisible);
-        Assert.InRange(scrollbar.Bounds.Width, 1, 10);
+        Assert.Equal(14, scrollbar.Bounds.Width);
         var row = Assert.IsType<ListBoxItem>(list.ContainerFromItem(created));
         var close = row.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("closeAction"));
         Assert.False(close.IsVisible);

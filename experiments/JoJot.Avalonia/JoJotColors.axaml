@@ -9,6 +9,9 @@
     <SolidColorBrush x:Key="c-selection-menu" Color="#F4F4F4"/>
     <SolidColorBrush x:Key="c-selection-edge" Color="#B2C2C5"/>
     <SolidColorBrush x:Key="c-selection-hover" Color="#D6EBE7"/>
+    <SolidColorBrush x:Key="c-scroll-rail" Color="#B4C3C6"/>
+    <SolidColorBrush x:Key="c-scroll-thumb" Color="#468B87"/>
+    <SolidColorBrush x:Key="c-scroll-drag" Color="#05645F"/>
     <SolidColorBrush x:Key="c-chrome-field-bg" Color="#F4F4F4"/>
     <SolidColorBrush x:Key="c-field-hover" Color="#96A9A9"/>
     <SolidColorBrush x:Key="c-field-focus" Color="#497D79"/>
@@ -45,6 +48,9 @@
     <SolidColorBrush x:Key="c-selection-menu" Color="#21323C"/>
     <SolidColorBrush x:Key="c-selection-edge" Color="#425964"/>
     <SolidColorBrush x:Key="c-selection-hover" Color="#304952"/>
+    <SolidColorBrush x:Key="c-scroll-rail" Color="#3B515D"/>
+    <SolidColorBrush x:Key="c-scroll-thumb" Color="#559C97"/>
+    <SolidColorBrush x:Key="c-scroll-drag" Color="#82DFD1"/>
     <SolidColorBrush x:Key="c-chrome-field-bg" Color="#19242C"/>
     <SolidColorBrush x:Key="c-field-hover" Color="#506973"/>
     <SolidColorBrush x:Key="c-field-focus" Color="#58988F"/>

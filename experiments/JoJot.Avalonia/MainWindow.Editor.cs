@@ -315,7 +315,8 @@ public sealed partial class MainWindow
 
     private void OnEditorPointerPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
     {
-        if (e.ClickCount != 3 || !e.GetCurrentPoint(Editor).Properties.IsLeftButtonPressed)
+        if (e.ClickCount != 3 || !e.GetCurrentPoint(Editor).Properties.IsLeftButtonPressed ||
+            (e.Source as Visual)?.FindAncestorOfType<ScrollBar>(includeSelf: true) is not null)
             return;
         var presenter = Editor.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault();
         var text = Editor.Text ?? "";

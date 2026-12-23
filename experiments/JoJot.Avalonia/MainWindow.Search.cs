@@ -139,6 +139,7 @@ public sealed partial class MainWindow
         _refreshFindLabels();
         FindHost.Child = new ScrollViewer
         {
+            Margin = new Thickness(0, 0, 6, 0),
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = new StackPanel
             {

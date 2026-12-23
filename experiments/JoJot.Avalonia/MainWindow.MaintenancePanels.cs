@@ -101,7 +101,7 @@ public sealed partial class MainWindow
         };
         AutomationProperties.SetName(units, Strings.Cleanup_OlderThan);
         var includePinned = new CheckBox { Content = Strings.Cleanup_IncludePinned, Classes = { "includePinned" }, FontSize = 13 };
-        var previews = new StackPanel { Spacing = 12, Margin = new Thickness(0, 4, 14, 4) };
+        var previews = new StackPanel { Spacing = 12, Margin = new Thickness(0, 4, body.Margin.Right, 4) };
         NoteTab[] candidates = [];
         var delete = new Button { Content = Strings.Cleanup_Delete0, FontSize = 13, Classes = { "panelButton", "panelDanger" },
             HorizontalAlignment = HorizontalAlignment.Left };
@@ -174,6 +174,7 @@ public sealed partial class MainWindow
         };
         if (body.Parent is ScrollViewer bodyScroll && bodyScroll.Parent is DockPanel layout)
         {
+            previewScroll.Margin = bodyScroll.Margin;
             layout.Children.Remove(bodyScroll);
             DockPanel.SetDock(filters, Dock.Top);
             DockPanel.SetDock(autoDelete, Dock.Bottom);
