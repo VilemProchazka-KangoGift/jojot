@@ -95,8 +95,7 @@
   <Style Selector="Button.hiddenAction, Button.closeAction">
     <Setter Property="IsVisible" Value="False" />
   </Style>
-  <Style Selector="ListBoxItem:pointerover Button.unpinnedAction, ListBoxItem:selected Button.unpinnedAction,
-                   ListBoxItem:pointerover Button.closeAction">
+  <Style Selector="ListBoxItem:pointerover Button.unpinnedAction, ListBoxItem:pointerover Button.closeAction">
     <Setter Property="IsVisible" Value="True" />
   </Style>
   <Style Selector="Button.toastUndo">

@@ -117,7 +117,7 @@ public sealed partial class MainWindowTests
     [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task SelectedTabOnlyShowsDeleteDuringPointerHover(bool pinned)
+    public async Task SelectedTabOnlyShowsPinAndDeleteActionsDuringPointerHover(bool pinned)
     {
         await using var fixture = new WindowFixture();
         var window = fixture.Open();
@@ -132,13 +132,22 @@ public sealed partial class MainWindowTests
         }
         window.UpdateLayout();
         var row = Assert.IsType<ListBoxItem>(list.ContainerFromItem(note));
-        var delete = row.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("closeAction"));
+        var buttons = row.GetVisualDescendants().OfType<Button>().ToArray();
+        var delete = buttons.Single(b => b.Classes.Contains("closeAction"));
+        var pinAction = buttons.Single(b => b.Classes.Contains("hiddenAction"));
+        var indicator = buttons.Single(b => b.Classes.Contains("pinnedAction"));
         Assert.True(row.IsSelected);
         Assert.False(delete.IsVisible);
+        Assert.False(pinAction.IsVisible);
+        Assert.Equal(pinned, indicator.IsVisible);
         window.MouseMove(row.TranslatePoint(new Point(42, 18), window)!.Value);
         Assert.True(delete.IsVisible);
+        Assert.Equal(!pinned, pinAction.IsVisible);
+        Assert.Equal(pinned, indicator.IsVisible);
         window.MouseMove(new Point(window.Bounds.Width / 2, window.Bounds.Height / 2));
         Assert.False(delete.IsVisible);
+        Assert.False(pinAction.IsVisible);
+        Assert.Equal(pinned, indicator.IsVisible);
         Assert.True(row.IsSelected);
     }
 
