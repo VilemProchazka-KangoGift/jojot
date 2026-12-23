@@ -57,18 +57,18 @@ public sealed class ScrollBarTests
                 Assert.IsAssignableFrom<ISolidColorBrush>(grip.Background).Color);
         }
 
-        CheckGrip(4, "c-scroll-thumb");
+        CheckGrip(6, "c-scroll-thumb");
         var start = thumb.TranslatePoint(new Point(thumb.Bounds.Width - 1, thumb.Bounds.Height / 2), window)!.Value;
         window.MouseMove(start);
-        CheckGrip(8, "c-accent");
+        CheckGrip(10, "c-accent");
         window.MouseDown(start, MouseButton.Left);
         var end = start + new Point(-60, 110);
         window.MouseMove(end, RawInputModifiers.LeftMouseButton);
-        CheckGrip(8, "c-scroll-drag");
+        CheckGrip(10, "c-scroll-drag");
         Assert.True(viewer.Offset.Y > 0);
         window.MouseUp(end, MouseButton.Left);
         window.MouseMove(end + new Point(-10, 0));
-        CheckGrip(4, "c-scroll-thumb");
+        CheckGrip(6, "c-scroll-thumb");
         Assert.Equal("Line", editor.SelectedText);
         Assert.False(window.FindControl<Border>("SelectionMenu")!.IsVisible);
         var released = viewer.Offset;
@@ -118,6 +118,7 @@ public sealed class ScrollBarTests
             var thumb = scrollbar.GetVisualDescendants().OfType<Thumb>().Single();
             Assert.Equal(2, rail.Bounds.Width);
             Assert.Equal(14, thumb.Bounds.Width);
+            Assert.Equal(6, thumb.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Grip").Bounds.Width);
             var start = thumb.TranslatePoint(new Point(1, thumb.Bounds.Height / 2), window)!.Value;
             window.MouseMove(start);
             window.MouseDown(start, MouseButton.Left);
@@ -142,8 +143,12 @@ public sealed class ScrollBarTests
         var horizontal = viewer.GetVisualDescendants().OfType<ScrollBar>().Single(b => b.Orientation == Orientation.Horizontal);
         var thumb = horizontal.GetVisualDescendants().OfType<Thumb>().Single();
         Assert.Equal(14, thumb.Bounds.Height);
+        var grip = thumb.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Grip");
+        Assert.Equal(6, grip.Bounds.Height);
         var start = thumb.TranslatePoint(new Point(thumb.Bounds.Width / 2, 1), window)!.Value;
         window.MouseMove(start);
+        window.UpdateLayout();
+        Assert.Equal(10, grip.Bounds.Height);
         window.MouseDown(start, MouseButton.Left);
         window.MouseMove(start + new Point(60, 0), RawInputModifiers.LeftMouseButton);
         window.MouseUp(start + new Point(60, 0), MouseButton.Left);

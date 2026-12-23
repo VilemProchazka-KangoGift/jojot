@@ -33,7 +33,7 @@
                 <Thumb.Template>
                   <ControlTemplate>
                     <Grid Background="Transparent">
-                      <Border Name="Grip" Background="{DynamicResource c-scroll-thumb}" CornerRadius="4" />
+                      <Border Name="Grip" Background="{DynamicResource c-scroll-thumb}" CornerRadius="5" />
                     </Grid>
                   </ControlTemplate>
                 </Thumb.Template>
@@ -68,18 +68,18 @@
     <Setter Property="MinWidth" Value="28" />
   </Style>
   <Style Selector="ScrollBar:vertical /template/ Thumb /template/ Border#Grip">
-    <Setter Property="Width" Value="4" />
+    <Setter Property="Width" Value="6" />
   </Style>
   <Style Selector="ScrollBar:horizontal /template/ Thumb /template/ Border#Grip">
-    <Setter Property="Height" Value="4" />
+    <Setter Property="Height" Value="6" />
   </Style>
   <Style Selector="ScrollBar:vertical /template/ Thumb:pointerover /template/ Border#Grip,
                    ScrollBar:vertical /template/ Thumb:pressed /template/ Border#Grip">
-    <Setter Property="Width" Value="8" />
+    <Setter Property="Width" Value="10" />
   </Style>
   <Style Selector="ScrollBar:horizontal /template/ Thumb:pointerover /template/ Border#Grip,
                    ScrollBar:horizontal /template/ Thumb:pressed /template/ Border#Grip">
-    <Setter Property="Height" Value="8" />
+    <Setter Property="Height" Value="10" />
   </Style>
   <Style Selector="ScrollBar /template/ Thumb:pointerover /template/ Border#Grip">
     <Setter Property="Background" Value="{DynamicResource c-accent}" />
