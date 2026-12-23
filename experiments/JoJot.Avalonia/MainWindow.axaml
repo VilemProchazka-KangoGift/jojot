@@ -24,7 +24,13 @@
       <StreamGeometry x:Key="FontIncreaseGlyph">M3,8 H13 M8,3 V13</StreamGeometry>
       <StreamGeometry x:Key="FontResetGlyph">M1.5,2.5 V6 H5 M1.8,6 A6.2,6.2 0 1 1 2.4,11</StreamGeometry>
       <StreamGeometry x:Key="EncodingGlyph">M2,2 H14 V14 H2 Z M4,5 H12 M4,8 H12 M4,11 H9</StreamGeometry>
-      <StreamGeometry x:Key="CutGlyph">M6,6 L14,14 M6,10 L14,2 M6,4.5 A2.25,2.25 0 1 1 1.5,4.5 A2.25,2.25 0 1 1 6,4.5 M6,11.5 A2.25,2.25 0 1 1 1.5,11.5 A2.25,2.25 0 1 1 6,11.5</StreamGeometry>
+      <StreamGeometry x:Key="CutGlyph">
+        F0 M5.2,9.25 L7,7 L3.6,2.75 Q3,2 3.25,0.75 Q4.25,1 4.9,1.8 L8,5.75
+        L11.1,1.8 Q11.75,1 12.75,0.75 Q13,2 12.4,2.75 L9,7 L10.8,9.25
+        A3,3 0 1 1 9.4,10.5 L8,8.5 L6.6,10.5 A3,3 0 1 1 5.2,9.25 Z
+        M5.5,12 A1.5,1.5 0 1 1 2.5,12 A1.5,1.5 0 1 1 5.5,12 Z
+        M13.5,12 A1.5,1.5 0 1 1 10.5,12 A1.5,1.5 0 1 1 13.5,12 Z
+      </StreamGeometry>
       <StreamGeometry x:Key="SelectAllGlyph">M2,5 V2 H5 M11,2 H14 V5 M14,11 V14 H11 M5,14 H2 V11 M5,5 H11 V11 H5 Z</StreamGeometry>
       <StreamGeometry x:Key="DeleteBelowGlyph">M2,2 H14 M8,5 V14 M4,10 L8,14 L12,10</StreamGeometry>
       <StreamGeometry x:Key="UndoGlyph">M6.4,2.5 L2,6.5 L6.4,10.5 L7.4,9.4 L5,7.25 H10.5 A3,3 0 0 1 10.5,13.25 H8 V14.75 H10.5 A4.5,4.5 0 0 0 10.5,5.75 H5 L7.4,3.6 Z</StreamGeometry>
@@ -224,7 +230,7 @@
               Background="{DynamicResource c-win-bg}" BorderBrush="{DynamicResource c-border}" BorderThickness="1,0,0,0" />
       <Border x:Name="HeaderDividerLine" Grid.ColumnSpan="4" Height="1" VerticalAlignment="Bottom"
               Background="{DynamicResource c-border}" IsHitTestVisible="False" />
-      <Canvas x:Name="SelectionLayer" Grid.Column="2" Grid.RowSpan="2" ClipToBounds="True">
+      <Canvas x:Name="SelectionLayer" Grid.ColumnSpan="3" Grid.RowSpan="2" ClipToBounds="True">
         <Border x:Name="SelectionMenu" IsVisible="False" CornerRadius="6" Padding="2" BorderThickness="1"
                 Background="{DynamicResource c-selection-menu}" BorderBrush="{DynamicResource c-selection-edge}">
           <StackPanel Orientation="Horizontal">
@@ -236,10 +242,7 @@
             </Button>
             <Button x:Name="SelectionCut" Classes="iconButton selectionAction" Click="OnSelectionAction">
               <StackPanel Orientation="Horizontal" Spacing="4">
-                <Viewbox Width="12" Height="12">
-                  <Path Width="16" Height="16" Data="{StaticResource CutGlyph}" Stroke="{Binding $parent[Button].Foreground}"
-                        StrokeThickness="1.5" StrokeLineCap="Round" />
-                </Viewbox>
+                <PathIcon Width="12" Height="12" Data="{StaticResource CutGlyph}" />
                 <TextBlock x:Name="SelectionCutLabel" VerticalAlignment="Center" />
               </StackPanel>
             </Button>

@@ -29,7 +29,7 @@ internal static class AppCommands
     internal static CommandInfo Redo => new(Strings.Help_Redo, "Ctrl+Y", "RedoGlyph", Filled: true);
     internal static CommandInfo Copy => new(Strings.Ctx_Copy, "Ctrl+C", "CopyGlyph", Filled: true,
         Description: Strings.Help_Copy);
-    internal static CommandInfo Cut => new(Strings.Help_Cut, "Ctrl+X", "CutGlyph");
+    internal static CommandInfo Cut => new(Strings.Help_Cut, "Ctrl+X", "CutGlyph", Filled: true);
     internal static CommandInfo Paste => new(Strings.Help_Paste, "Ctrl+V", "PasteGlyph", Filled: true);
     internal static CommandInfo SelectAll => new(Strings.Help_SelectAll, "Ctrl+A", "SelectAllGlyph");
     internal static CommandInfo Save => new(Strings.Ctx_Save, "Ctrl+S", "SaveGlyph", Filled: true,

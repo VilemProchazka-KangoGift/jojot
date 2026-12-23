@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using Xunit;
@@ -13,6 +14,46 @@ namespace JoJot.AvaloniaExperiment.Tests;
 
 public sealed class SelectionMenuTests
 {
+    [AvaloniaTheory]
+    [InlineData("PreferencesMenuItem", 850, false)]
+    [InlineData("CleanupMenuItem", 640, true)]
+    public async Task SelectionActionsStayReachableBesideAnOpenSidebar(string panelCommand, int width, bool cut)
+    {
+        await using var fixture = new MainWindowTests.WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        window.Width = width;
+        var editor = window.FindControl<TextBox>("Editor")!;
+        var menu = window.FindControl<Border>("SelectionMenu")!;
+        var panel = window.FindControl<Border>("PanelHost")!;
+        editor.Text = new string('x', 64);
+        window.FindControl<MenuItem>(panelCommand)!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        await MainWindowTests.WaitForAsync(() => panel.IsVisible && panel.Bounds.Width > 0, "sidebar open");
+        window.UpdateLayout();
+        var panelLeft = panel.TranslatePoint(default, window)!.Value.X;
+        var presenter = editor.GetVisualDescendants().OfType<TextPresenter>().Single();
+        var end = Enumerable.Range(0, 64).Last(i => Position(presenter, i, window).X < panelLeft - 8 &&
+            Position(presenter, i, window).Y == Position(presenter, 0, window).Y);
+        var startPoint = Position(presenter, end - 4, window);
+        var endPoint = Position(presenter, end, window);
+        window.MouseDown(startPoint, MouseButton.Left);
+        window.MouseMove(endPoint, RawInputModifiers.LeftMouseButton);
+        window.MouseUp(endPoint, MouseButton.Left);
+        window.UpdateLayout();
+        Assert.Equal("xxxx", editor.SelectedText);
+        Assert.True(menu.IsVisible);
+        var left = menu.TranslatePoint(default, window)!.Value.X;
+        Assert.InRange(left, 0, panelLeft - menu.Bounds.Width);
+        var button = window.FindControl<Button>(cut ? "SelectionCut" : "SelectionCopy")!;
+        var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Assert.Equal("xxxx", await window.Clipboard!.TryGetTextAsync());
+        Assert.Equal(cut ? 60 : 64, editor.Text!.Length);
+        Assert.False(menu.IsVisible);
+        Assert.True(panel.IsVisible);
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -45,6 +86,10 @@ public sealed class SelectionMenuTests
         Assert.InRange(top.Y - bottom.Y, 3, 5);
         Assert.InRange(Math.Abs(top.X - bottom.X), 0, 1);
         var button = window.FindControl<Button>(cut ? "SelectionCut" : "SelectionCopy")!;
+        var icon = button.GetVisualDescendants().OfType<PathIcon>().Single();
+        var command = editor.ContextMenu!.Items.OfType<MenuItem>().Single(i => i.InputGesture?.Key == (cut ? Key.X : Key.C));
+        Assert.Same(Assert.IsType<PathIcon>(command.Icon).Data, icon.Data);
+        Assert.Equal(new Size(12, 12), icon.Bounds.Size);
         var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
         window.MouseMove(point);
         var action = button.GetVisualDescendants().OfType<ContentPresenter>().Single();
@@ -142,6 +187,24 @@ public sealed class SelectionMenuTests
         window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
         window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
         Assert.Equal(18, Math.Min(editor.SelectionStart, editor.SelectionEnd));
+        Assert.False(menu.IsVisible);
+
+        // A deliberate selection in the editor still works alongside the Find panel.
+        var presenter = editor.GetVisualDescendants().OfType<TextPresenter>().Single();
+        var start = Position(presenter, 6, window);
+        var end = Position(presenter, 9, window);
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+        window.MouseUp(end, MouseButton.Left);
+        window.UpdateLayout();
+        Assert.Equal("and", editor.SelectedText);
+        Assert.True(menu.IsVisible);
+        Assert.True(find.IsVisible);
+        var copy = window.FindControl<Button>("SelectionCopy")!;
+        var point = copy.TranslatePoint(new Point(8, 8), window)!.Value;
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Assert.Equal("and", await window.Clipboard!.TryGetTextAsync());
         Assert.False(menu.IsVisible);
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         Assert.False(menu.IsVisible);

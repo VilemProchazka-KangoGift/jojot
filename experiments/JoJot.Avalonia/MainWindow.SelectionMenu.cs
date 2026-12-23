@@ -46,7 +46,7 @@ public sealed partial class MainWindow
     {
         var (start, length) = _editorSurface.Selection;
         if (!Editor.IsFocused || !Editor.IsEffectivelyEnabled || length == 0 ||
-            FindHost.IsVisible || PanelHost.IsVisible || Editor.ContextMenu?.IsOpen == true ||
+            HelpScrim.IsVisible || Editor.ContextMenu?.IsOpen == true ||
             _editorSurface.LayoutRelativeTo(SelectionLayer) is not { } geometry ||
             Editor.TranslatePoint(default, SelectionLayer) is not { } editorOrigin)
             return;
@@ -56,7 +56,10 @@ public sealed partial class MainWindow
         var first = layout.HitTestTextPosition(start);
         var last = layout.HitTestTextPosition(start + length - 1);
         var viewport = new Rect(editorOrigin, Editor.Bounds.Size);
-        if (origin.Y + first.Top >= viewport.Bottom || origin.Y + last.Bottom <= viewport.Top)
+        // Side panels overlay the editor. Find already occupies its own grid column.
+        var right = PanelHost.IsVisible && PanelHost.TranslatePoint(default, SelectionLayer) is { } panel
+            ? Math.Min(viewport.Right, panel.X) : viewport.Right;
+        if (right <= viewport.Left || origin.Y + first.Top >= viewport.Bottom || origin.Y + last.Bottom <= viewport.Top)
             return;
 
         SelectionCut.IsEnabled = !Editor.IsReadOnly;
@@ -64,7 +67,8 @@ public sealed partial class MainWindow
         SelectionMenu.Measure(Size.Infinity);
         var size = SelectionMenu.DesiredSize;
         const double gap = 4;
-        var x = Math.Clamp(origin.X + first.Left, gap, Math.Max(gap, viewport.Width - size.Width - gap));
+        // Allow the menu to extend over the tab list only when the exposed editor is narrower than the menu.
+        var x = Math.Min(Math.Max(viewport.Left + gap, origin.X + first.Left), right - size.Width - gap);
         var y = origin.Y + first.Top - size.Height - gap;
         if (y < viewport.Top)
         {
@@ -79,7 +83,7 @@ public sealed partial class MainWindow
     private void OnSelectionAction(object? sender, RoutedEventArgs e)
     {
         SelectionMenu.IsVisible = false;
-        if (Editor.SelectionStart == Editor.SelectionEnd || FindHost.IsVisible)
+        if (Editor.SelectionStart == Editor.SelectionEnd || HelpScrim.IsVisible)
             return;
         if (sender == SelectionCopy)
             Editor.Copy();
