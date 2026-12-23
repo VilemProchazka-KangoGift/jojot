@@ -11,6 +11,7 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 using JoJot.Models;
 using JoJot.Resources;
 using JoJot.Services;
+using JoJot.ViewModels;
 
 namespace JoJot.AvaloniaExperiment;
 
@@ -21,33 +22,20 @@ public sealed partial class MainWindow
     internal static async Task<int> RunStartupAutoDeleteAsync(DateTime now)
     {
         var days = await PreferenceStore.GetPreferenceAsync("auto_delete_days");
-        var cutoff = GetTabCleanupCutoff(days, 0, now);
+        var cutoff = MainWindowViewModel.GetTabCleanupCutoff(days, 0, now);
         return cutoff is { } date ? await NoteStore.DeleteOldNotesAsync(date) : 0;
     }
-
-    internal static DateTime? GetTabCleanupCutoff(string? ageText, int unitIndex, DateTime now)
-    {
-        if (!int.TryParse(ageText, out var age) || age < 1)
-            return null;
-
-        var days = unitIndex switch { 1 => age / 24d, 2 => age * 7d, 3 => age * 30d, _ => age };
-        var elapsedDays = (now - DateTime.MinValue).TotalDays;
-        return days >= elapsedDays ? DateTime.MinValue : now.AddDays(-days);
-    }
-
-    internal static NoteTab[] GetTabCleanupCandidates(IEnumerable<NoteTab> tabs, DateTime? cutoff, bool includePinned) =>
-        cutoff is { } date ? tabs.Where(tab => tab.UpdatedAt < date && (includePinned || !tab.Pinned)).ToArray() : [];
 
     private void ShowCleanup() => _ = RunPanelActionAsync(ShowCleanupAsync);
 
     private async Task ShowCleanupAsync()
     {
-        var body = TogglePanel("cleanup", Strings.Cleanup_Header);
-        if (body is null)
+        var panel = TogglePanel("cleanup", Strings.Cleanup_Header);
+        if (panel is null)
             return;
 
         var savedAutoDelete = await PreferenceStore.GetPreferenceAsync("auto_delete_days");
-        if (!ReferenceEquals(body, _panelBody))
+        if (!ReferenceEquals(panel, _sidePanel))
             return;
 
         var autoDeleteDays = new TextBox { Text = savedAutoDelete, MaxLength = 10, Classes = { "panelInput", "cleanupNumber" } };
@@ -101,14 +89,16 @@ public sealed partial class MainWindow
         };
         AutomationProperties.SetName(units, Strings.Cleanup_OlderThan);
         var includePinned = new CheckBox { Content = Strings.Cleanup_IncludePinned, Classes = { "includePinned" }, FontSize = 13 };
-        var previews = new StackPanel { Spacing = 12, Margin = new Thickness(0, 4, body.Margin.Right, 4) };
+        var previews = panel.Body;
+        previews.Spacing = 12;
+        previews.Margin = new Thickness(0, 4, previews.Margin.Right, 4);
         NoteTab[] candidates = [];
         var delete = new Button { Content = Strings.Cleanup_Delete0, FontSize = 13, Classes = { "panelButton", "panelDanger" },
             HorizontalAlignment = HorizontalAlignment.Left };
         delete.Click += async (_, _) => await RunPanelActionAsync(async () =>
         {
             var shown = candidates;
-            var cutoff = GetTabCleanupCutoff(age.Text, units.SelectedIndex, DateTime.Now);
+            var cutoff = MainWindowViewModel.GetTabCleanupCutoff(age.Text, units.SelectedIndex, DateTime.Now);
             var keepPinned = includePinned.IsChecked != true;
             RefreshPreview();
             await DeleteCleanupCandidatesAsync(shown, cutoff, keepPinned);
@@ -118,7 +108,7 @@ public sealed partial class MainWindow
         void RefreshPreview()
         {
             CaptureEditorText();
-            candidates = GetTabCleanupCandidates(_notes, GetTabCleanupCutoff(age.Text, units.SelectedIndex, DateTime.Now),
+            candidates = MainWindowViewModel.GetTabCleanupCandidates(_notes, MainWindowViewModel.GetTabCleanupCutoff(age.Text, units.SelectedIndex, DateTime.Now),
                 includePinned.IsChecked == true);
             var count = candidates.Length;
             var template = PanelLanguage.Plural(Strings.Cleanup_DeleteN_One, Strings.Cleanup_DeleteN_Few, Strings.Cleanup_DeleteN, count);
@@ -138,20 +128,19 @@ public sealed partial class MainWindow
                     TextTrimming = TextTrimming.CharacterEllipsis,
                 };
                 var row = new StackPanel { Spacing = 2, Children = { name, updated } };
-                var excerpt = note.Name is null ? "" : Excerpt(note.Content);
+                var excerpt = note.Name is null ? "" : MainWindowViewModel.Excerpt(note.Content);
                 var detail = excerpt.Length == 0 ? title : $"{title}\n{excerpt}";
                 ToolTip.SetTip(row, $"{detail}\n{note.CreatedTooltipText}\n{note.UpdatedTooltipText}");
                 previews.Children.Add(row);
             }
             if (count > previewLimit)
-                previews.Children.Add(PreferenceHint(CoreLabel($"Showing {previewLimit} of {count} matching tabs.",
-                    $"Zobrazeno {previewLimit} z {count} odpovídajících karet.")));
+                previews.Children.Add(PreferenceHint(string.Format(Strings.Cleanup_PreviewCount, previewLimit, count)));
         }
 
         age.TextChanged += (_, _) => RefreshPreview();
         units.SelectionChanged += (_, _) => RefreshPreview();
         includePinned.IsCheckedChanged += (_, _) => RefreshPreview();
-        var previewLabel = PanelSection(CoreLabel("Matching tabs", "Odpovídající karty"));
+        var previewLabel = PanelSection(Strings.Cleanup_MatchingTabs);
         previewLabel.TextWrapping = TextWrapping.Wrap;
         previewLabel.VerticalAlignment = VerticalAlignment.Center;
         previewLabel.Margin = default;
@@ -167,21 +156,8 @@ public sealed partial class MainWindow
             Children = { IntervalRow(Strings.Cleanup_OlderThan, age, units), includePinned,
                 new Border { Classes = { "panelRule" }, Margin = default }, actions },
         };
-        var previewScroll = new ScrollViewer
-        {
-            Content = previews, Classes = { "cleanupPreview" },
-            HorizontalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-        };
-        if (body.Parent is ScrollViewer bodyScroll && bodyScroll.Parent is DockPanel layout)
-        {
-            previewScroll.Margin = bodyScroll.Margin;
-            layout.Children.Remove(bodyScroll);
-            DockPanel.SetDock(filters, Dock.Top);
-            DockPanel.SetDock(autoDelete, Dock.Bottom);
-            layout.Children.Add(filters);
-            layout.Children.Add(autoDelete);
-            layout.Children.Add(previewScroll);
-        }
+        panel.Scroller.Classes.Add("cleanupPreview");
+        panel.SetFixedSections(filters, autoDelete);
         RefreshPreview();
     }
 
@@ -189,7 +165,7 @@ public sealed partial class MainWindow
     {
         CaptureEditorText();
         var shownNotes = shown.ToHashSet();
-        NoteTab[] Eligible() => GetTabCleanupCandidates(_notes.Where(shownNotes.Contains), cutoff, !keepPinned);
+        NoteTab[] Eligible() => MainWindowViewModel.GetTabCleanupCandidates(_notes.Where(shownNotes.Contains), cutoff, !keepPinned);
         var candidates = Eligible();
         var count = candidates.Length;
         if (count == 0)
@@ -223,13 +199,6 @@ public sealed partial class MainWindow
             var format = PanelLanguage.Plural(Strings.Toast_CleanedUp_One, Strings.Toast_CleanedUp_Few, Strings.Toast_CleanedUp, deleted);
             ShowInfoToast(string.Format(format, deleted));
         }
-    }
-
-    private static string Excerpt(string content)
-    {
-        var trimmed = content.TrimStart();
-        var summary = trimmed.Length > 50 ? trimmed[..50] + "..." : trimmed;
-        return summary.Replace('\r', ' ').Replace('\n', ' ');
     }
 
     private static Control NotePreview(string title, string excerpt, DateTime created, DateTime updated)
@@ -271,7 +240,7 @@ public sealed partial class MainWindow
 
     private void ShowRecovery() => _ = RunPanelActionAsync(async () =>
     {
-        var body = TogglePanel("recovery", Strings.Recovery_Header);
+        var body = TogglePanel("recovery", Strings.Recovery_Header)?.Body;
         if (body is not null)
             await LoadRecoveryPanelAsync(body);
     });
@@ -293,7 +262,7 @@ public sealed partial class MainWindow
         var guids = OrphanSessionGuids?.Invoke().Where(IsUnownedDesktop).ToList() ?? [];
         IReadOnlyList<PendingMove> moves = ReviewableMoves();
         var sessions = await SessionStore.GetOrphanedSessionInfoAsync(guids);
-        if (!ReferenceEquals(body, _panelBody))
+        if (!ReferenceEquals(body, PanelBody))
             return;
         if (sessions.Count == 0 && moves.Count == 0)
         {
@@ -305,13 +274,13 @@ public sealed partial class MainWindow
         if (moves.Count > 0)
         {
             await AddPendingMoveReviewsAsync(body, moves);
-            if (!ReferenceEquals(body, _panelBody))
+            if (!ReferenceEquals(body, PanelBody))
                 return;
         }
         foreach (var (guid, name, count, lastUpdated) in sessions)
         {
             var notes = await NoteStore.GetNotePreviewsForDesktopAsync(guid, 5);
-            if (!ReferenceEquals(body, _panelBody))
+            if (!ReferenceEquals(body, PanelBody))
                 return;
 
             if (body.Children.Count > 0)
@@ -327,19 +296,18 @@ public sealed partial class MainWindow
                 Margin = new Thickness(0, 0, 0, 6) });
             foreach (var (title, excerpt, created, updated) in notes)
             {
-                var preview = Excerpt(excerpt);
+                var preview = MainWindowViewModel.Excerpt(excerpt);
                 var label = title ?? (string.IsNullOrWhiteSpace(preview) ? Strings.Recovery_EmptyNote : preview);
                 group.Children.Add(NotePreview(label, title is null ? "" : preview, created, updated));
             }
             if (count > notes.Count)
                 group.Children.Add(PanelText(string.Format(Strings.Recovery_More, count - notes.Count)));
             if (moves.Any(move => ReferencesDesktop(move, guid)))
-                group.Children.Add(PanelText(CoreLabel("Review the interrupted move before recovering this session.",
-                    "Před obnovením této relace zkontrolujte přerušený přesun.")));
+                group.Children.Add(PanelText(Strings.Recovery_ReviewMove));
             else if (IsWorkspaceListUnavailable?.Invoke() == true)
             {
                 group.Children.Add(PanelText(guid));
-                group.Children.Add(PanelAsyncButton(CoreLabel("Open saved session", "Otevřít uloženou relaci"), () =>
+                group.Children.Add(PanelAsyncButton(Strings.Recovery_OpenSavedSession, () =>
                 {
                     if (IsWorkspaceListUnavailable?.Invoke() == true && IsUnownedDesktop(guid))
                         OpenUnverifiedSession?.Invoke(guid);
@@ -372,8 +340,7 @@ public sealed partial class MainWindow
         try
         {
             if (!adopt && !await ConfirmAsync(Strings.Recovery_Header,
-                PanelText(CoreLabel("Permanently delete this session and all its notes, including pins?",
-                    "Trvale odstranit tuto relaci a všechny její poznámky včetně připnutých?")), Strings.Common_Delete))
+                PanelText(Strings.Recovery_ConfirmDelete), Strings.Common_Delete))
                 return;
             if (!CanResolveOrphan(guid))
                 return;
@@ -399,7 +366,7 @@ public sealed partial class MainWindow
                     window.NotifyOrphansChanged();
                 await ReloadNotesCoreAsync();
             });
-            if (ReferenceEquals(body, _panelBody))
+            if (ReferenceEquals(body, PanelBody))
                 await LoadRecoveryPanelAsync(body);
         }
         finally

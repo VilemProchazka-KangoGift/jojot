@@ -104,7 +104,7 @@ public sealed partial class MainWindow
             await NoteStore.InsertNoteAsync(createdOrphan, "Recovered note", "A note from a previous desktop.", false, 0);
             var probeOrphan = createdOrphan;
             OrphanSessionGuids = () => [probeOrphan];
-            if (TogglePanel("recovery", Strings.Recovery_Header) is { } recovery)
+            if (TogglePanel("recovery", Strings.Recovery_Header)?.Body is { } recovery)
                 await LoadRecoveryPanelAsync(recovery);
             await CaptureWindowAsync(directory, "recovery.png");
             DismissSidePanel();
@@ -153,10 +153,6 @@ public sealed partial class MainWindow
     {
         PanelLanguage.Apply(culture);
         LocalizeCoreControls();
-        PreferencesMenuItem.Header = Strings.Menu_Preferences;
-        CleanupMenuItem.Header = Strings.Menu_Cleanup;
-        RecoveryMenuItem.Header = Strings.Menu_Recover;
-        ExitMenuItem.Header = Strings.Menu_Exit;
         UpdateToolbarState();
         UpdateStatus();
     }

@@ -1,4 +1,5 @@
 using Avalonia.Input;
+using JoJot.ViewModels;
 
 namespace JoJot.AvaloniaExperiment;
 
@@ -6,7 +7,7 @@ public sealed partial class MainWindow
 {
     private async void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (HandlePanelShortcutRecording(e))
+        if (_hotkeyRecorder?.HandleKey(e) == true)
             return;
         if (e.Key == Key.Escape)
         {
@@ -96,7 +97,7 @@ public sealed partial class MainWindow
             case Key.OemMinus when ctrl:
             case Key.Subtract when ctrl: await ChangeEditorFontAsync(-1); break;
             case Key.D0 when ctrl:
-            case Key.NumPad0 when ctrl: await ChangeEditorFontAsync(13 - Editor.FontSize); break;
+            case Key.NumPad0 when ctrl: await ChangeEditorFontAsync(MainWindowViewModel.FontSizeDefault - (int)Editor.FontSize); break;
             default: e.Handled = false; break;
         }
     }
@@ -112,11 +113,5 @@ public sealed partial class MainWindow
             : (index + (forward ? 1 : -1) + count) % count;
         if (NoteList.SelectedItem is { } note)
             NoteList.ScrollIntoView(note);
-    }
-
-    private async Task ChangeEditorFontAsync(double delta)
-    {
-        try { await SetEditorFontAsync(Editor.FontSize + delta); }
-        catch (Exception ex) { ReportError(ex); }
     }
 }

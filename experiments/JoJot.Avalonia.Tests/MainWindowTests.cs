@@ -777,8 +777,12 @@ public sealed partial class MainWindowTests
 
         var scroll = list.GetVisualDescendants().OfType<ScrollViewer>().First();
         var viewport = scroll.GetVisualDescendants().OfType<ScrollContentPresenter>().First();
-        scroll.ScrollToEnd();
-        await WaitForAsync(() => scroll.Offset.Y > 0, "sidebar scrolled away from pins");
+        // Wait for the virtualized rows to be arranged before requesting a new tab.
+        window.UpdateLayout();
+        list.ScrollIntoView(list.ItemCount - 1);
+        await WaitForAsync(() => scroll.Offset.Y > 0 && list.ContainerFromIndex(list.ItemCount - 1) is ListBoxItem last &&
+            last.TranslatePoint(default, viewport) is { } point && point.Y >= 0 && point.Y < scroll.Viewport.Height,
+            "sidebar scrolled away from pins");
         window.RequestNewTab();
         await WaitForAsync(() =>
         {
@@ -873,11 +877,16 @@ public sealed partial class MainWindowTests
         window.KeyPress(Key.T, RawInputModifiers.Control, PhysicalKey.T, null);
         window.KeyRelease(Key.T, RawInputModifiers.Control, PhysicalKey.T, null);
         await WaitForAsync(() => list.ItemCount == 2 && editor.IsEffectivelyEnabled, "second tab created");
+        var savedAt = first.UpdatedAt;
+        var savedText = first.Content;
+        Assert.Contains("Line 99", savedText);
         list.SelectedItem = first;
         await WaitForAsync(() => editor.IsEffectivelyEnabled && ReferenceEquals(list.SelectedItem, first), "original tab reselected");
         Assert.Equal(190, first.EditorScrollOffset);
         Assert.Equal(caret, editor.CaretIndex);
         await WaitForAsync(() => scroll.Offset.Y == 190, "restored vertical scroll");
+        Assert.Equal(savedText, editor.Text);
+        Assert.Equal(savedAt, first.UpdatedAt);
     }
     [AvaloniaFact]
     public async Task FailedReloadSurfacesTheStorageErrorAndRetainsTheCurrentEditor()

@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using JoJot.Models;
 using JoJot.Resources;
 using JoJot.Services;
+using JoJot.ViewModels;
 
 namespace JoJot.AvaloniaExperiment;
 
@@ -19,10 +20,10 @@ public sealed partial class MainWindow
     internal static Func<string, Task>? OpenRecoveryDesktopAsync { get; set; }
 
     private static string PendingMoveReviewTitle =>
-        CoreLabel("Interrupted desktop move", "Přerušený přesun plochy");
+        Strings.Move_Interrupted;
 
     private static string ClearPendingMoveLabel =>
-        CoreLabel("Clear pending move", "Vymazat záznam o přesunu");
+        Strings.Move_ClearPending;
 
     private static bool ReferencesDesktop(PendingMove move, string guid) =>
         string.Equals(move.FromDesktop, guid, StringComparison.OrdinalIgnoreCase) ||
@@ -32,17 +33,16 @@ public sealed partial class MainWindow
     {
         foreach (var move in moves)
         {
-            var source = await PendingDesktopPreviewAsync(CoreLabel("Source desktop", "Zdrojová plocha"), move.FromDesktop);
-            var target = await PendingDesktopPreviewAsync(CoreLabel("Destination desktop", "Cílová plocha"), move.ToDesktop);
-            if (!ReferenceEquals(body, _panelBody))
+            var source = await PendingDesktopPreviewAsync(Strings.Move_Source, move.FromDesktop);
+            var target = await PendingDesktopPreviewAsync(Strings.Move_Destination, move.ToDesktop);
+            if (!ReferenceEquals(body, PanelBody))
                 return;
 
             if (body.Children.Count > 0)
                 body.Children.Add(new Separator());
             body.Children.Add(PanelSection(PendingMoveReviewTitle));
             body.Children.Add(PanelText(move.DetectedAt));
-            body.Children.Add(PanelText(CoreLabel("These previews show where notes are currently stored.",
-                "Náhledy ukazují, kde jsou poznámky právě uloženy.")));
+            body.Children.Add(PanelText(Strings.Move_PreviewHint));
             body.Children.Add(source);
             body.Children.Add(target);
             body.Children.Add(PanelAsyncButton(ClearPendingMoveLabel, () => ClearPendingMoveAsync(body, move)));
@@ -54,7 +54,7 @@ public sealed partial class MainWindow
         var preview = new StackPanel { Spacing = 5, Children = { PanelSection(role) } };
         if (string.IsNullOrWhiteSpace(guid))
         {
-            preview.Children.Add(PanelText(CoreLabel("Destination was not recorded.", "Cílová plocha nebyla zaznamenána.")));
+            preview.Children.Add(PanelText(Strings.Move_MissingDestination));
             return preview;
         }
 
@@ -69,7 +69,7 @@ public sealed partial class MainWindow
         var notes = await NoteStore.GetNotePreviewsForDesktopAsync(guid, 5);
         foreach (var (name, content, created, updated) in notes)
         {
-            var excerpt = Excerpt(content);
+            var excerpt = MainWindowViewModel.Excerpt(content);
             var title = name ?? (string.IsNullOrWhiteSpace(excerpt) ? Strings.Recovery_EmptyNote : excerpt);
             preview.Children.Add(NotePreview(title, name is null ? "" : excerpt, created, updated));
         }
@@ -77,7 +77,7 @@ public sealed partial class MainWindow
             preview.Children.Add(PanelText(string.Format(Strings.Recovery_More, count - notes.Count)));
 
         if (CanOpenRecoveryDesktop?.Invoke(guid) == true && OpenRecoveryDesktopAsync is { } open)
-            preview.Children.Add(PanelAsyncButton(CoreLabel("Open desktop", "Otevřít plochu"), () => open(guid)));
+            preview.Children.Add(PanelAsyncButton(Strings.Move_OpenDesktop, () => open(guid)));
         return preview;
     }
 
@@ -89,9 +89,7 @@ public sealed partial class MainWindow
         body.IsEnabled = false;
         try
         {
-            var prompt = PanelText(CoreLabel(
-                "Clear this pending move record after reviewing the notes above? All notes and sessions will stay where they are.",
-                "Vymazat záznam o přesunu po kontrole uvedených poznámek? Poznámky a relace zůstanou na svém místě."));
+            var prompt = PanelText(Strings.Move_ConfirmClear);
             if (!await ConfirmAsync(PendingMoveReviewTitle, prompt, ClearPendingMoveLabel))
                 return;
 
@@ -111,7 +109,7 @@ public sealed partial class MainWindow
                 UpdateOrphanBadge();
                 foreach (var window in PanelWindows().Where(window => window != this))
                     window.NotifyOrphansChanged();
-                if (ReferenceEquals(body, _panelBody))
+                if (ReferenceEquals(body, PanelBody))
                     await LoadRecoveryPanelAsync(body);
             }
             finally { OrphanRecoveryGate.Release(); }

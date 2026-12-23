@@ -1,13 +1,11 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 using JoJot.Resources;
 using JoJot.Services;
 using JoJot.ViewModels;
@@ -85,8 +83,8 @@ public sealed partial class MainWindow
         var matchCase = new CheckBox { Name = "FindMatchCase", Content = "Aa", Classes = { "findOption" }, Margin = default };
         var wholeWord = new CheckBox { Name = "FindWholeWord", Classes = { "findOption" }, Margin = default,
             Content = new TextBlock { Text = "ab", TextDecorations = TextDecorations.Underline } };
-        LabelFindControl(matchCase, CoreLabel("Match case", "Rozlišovat velikost písmen"));
-        LabelFindControl(wholeWord, CoreLabel("Whole word", "Celá slova"));
+        LabelFindControl(matchCase, Strings.Find_MatchCase);
+        LabelFindControl(wholeWord, Strings.Find_WholeWord);
         var count = new TextBlock { Name = "FindMatchCount", VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
         count.Classes.Add("panelHint");
         _findQuery = query;
@@ -96,7 +94,7 @@ public sealed partial class MainWindow
         _findCount = count;
 
         var close = PanelCloseButton(HideFindPanel);
-        LabelFindControl(close, CoreLabel("Close find", "Zavřít hledání"));
+        LabelFindControl(close, Strings.Find_Close);
         var header = new DockPanel();
         DockPanel.SetDock(close, Dock.Right);
         header.Children.Add(close);
@@ -104,8 +102,8 @@ public sealed partial class MainWindow
             VerticalAlignment = VerticalAlignment.Center };
         header.Children.Add(title);
 
-        var previous = FindActionButton("⌃", CoreLabel("Previous match", "Předchozí shoda"), () => NavigateFind(false));
-        var next = FindActionButton("⌄", CoreLabel("Next match", "Další shoda"), () => NavigateFind(true));
+        var previous = FindActionButton("⌃", Strings.Find_Previous, () => NavigateFind(false));
+        var next = FindActionButton("⌄", Strings.Find_Next, () => NavigateFind(true));
         previous.Name = "FindPrevious";
         next.Name = "FindNext";
         previous.Classes.Add("panelGlyph");
@@ -124,13 +122,13 @@ public sealed partial class MainWindow
             title.Text = Strings.Find_Header;
             query.PlaceholderText = Strings.Find_Placeholder;
             replacement.PlaceholderText = Strings.Find_ReplacePlaceholder;
-            LabelFindControl(matchCase, CoreLabel("Match case", "Rozlišovat velikost písmen"));
-            LabelFindControl(wholeWord, CoreLabel("Whole word", "Celá slova"));
-            LabelFindControl(close, CoreLabel("Close find", "Zavřít hledání"));
-            LabelFindControl(previous, CoreLabel("Previous match", "Předchozí shoda"));
-            LabelFindControl(next, CoreLabel("Next match", "Další shoda"));
-            LabelFindControl(clearQuery, CoreLabel("Clear text", "Vymazat text"));
-            LabelFindControl(clearReplacement, CoreLabel("Clear text", "Vymazat text"));
+            LabelFindControl(matchCase, Strings.Find_MatchCase);
+            LabelFindControl(wholeWord, Strings.Find_WholeWord);
+            LabelFindControl(close, Strings.Find_Close);
+            LabelFindControl(previous, Strings.Find_Previous);
+            LabelFindControl(next, Strings.Find_Next);
+            LabelFindControl(clearQuery, Strings.Find_Clear);
+            LabelFindControl(clearReplacement, Strings.Find_Clear);
             LabelFindControl(replace, Strings.Find_Replace);
             LabelFindControl(replaceAll, Strings.Find_ReplaceAll);
             replace.Content = Strings.Find_Replace;
@@ -160,7 +158,7 @@ public sealed partial class MainWindow
             await RunFindAsync();
         };
 
-        _findHighlights = new FindHighlights(Editor) { IsHitTestVisible = false, ClipToBounds = true };
+        _findHighlights = new FindHighlights(Editor, _editorSurface) { IsHitTestVisible = false, ClipToBounds = true };
         _findHighlights.ActualThemeVariantChanged += (_, _) => _findHighlights.InvalidateVisual();
         if (Editor.Parent is Grid grid)
         {
@@ -185,7 +183,7 @@ public sealed partial class MainWindow
 
     private static Control CreateFindField(TextBox input, out Button clearButton)
     {
-        var clear = FindActionButton("×", CoreLabel("Clear text", "Vymazat text"), () => input.Clear());
+        var clear = FindActionButton("×", Strings.Find_Clear, () => input.Clear());
         clear.Classes.Remove("panelButton");
         clear.Classes.Add("iconButton");
         clear.Classes.Add("findClear");
@@ -259,8 +257,8 @@ public sealed partial class MainWindow
 
     private int SelectedMatch(List<int> matches, int length)
     {
-        if (length <= 0 || Math.Abs(Editor.SelectionEnd - Editor.SelectionStart) != length) return -1;
-        return matches.BinarySearch(Math.Min(Editor.SelectionStart, Editor.SelectionEnd));
+        var selection = _editorSurface.Selection;
+        return length > 0 && selection.Length == length ? matches.BinarySearch(selection.Start) : -1;
     }
 
     private void ApplyFindResult(List<int> matches, int length)
@@ -316,8 +314,7 @@ public sealed partial class MainWindow
             return;
         if (!ReplacementFits(before.Length, all ? matches.Count : 1, query.Length, replacement.Length))
         {
-            ShowStatus(CoreLabel("Replacement would exceed 16,777,216 characters. Try a shorter replacement.",
-                "Po nahrazení by text přesáhl 16 777 216 znaků. Zkuste kratší náhradu."), true);
+            ShowStatus(Strings.Find_ReplacementTooLong, true);
             return;
         }
         CaptureEditorText();
@@ -371,7 +368,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private sealed class FindHighlights(TextBox editor) : Control
+    private sealed class FindHighlights(TextBox editor, EditorSurface surface) : Control
     {
         private readonly FindHighlightGeometry _geometry = new();
         private List<int> _matches = [];
@@ -410,17 +407,17 @@ public sealed partial class MainWindow
         {
             base.Render(context);
             if (_matches.Count == 0 || _length == 0 ||
-                editor.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault() is not { } presenter ||
-                presenter.TranslatePoint(default, this) is not { } offset)
+                surface.LayoutRelativeTo(this) is not { } geometry)
                 return;
-            var layout = presenter.TextLayout;
+            var (layout, offset) = geometry;
             if (!editor.TryFindResource("c-find-match-bg", editor.ActualThemeVariant, out var fill) || fill is not IBrush highlight ||
                 !editor.TryFindResource("c-find-match-border", editor.ActualThemeVariant, out var stroke) || stroke is not IBrush border)
                 return;
             var pen = new Pen(border, 1);
             var viewport = new Rect(-offset.X, -offset.Y, Bounds.Width, Bounds.Height);
+            var selection = surface.Selection;
             foreach (var rect in _geometry.GetVisibleRectangles(layout, _matches, _length, viewport,
-                Math.Min(editor.SelectionStart, editor.SelectionEnd), Math.Abs(editor.SelectionEnd - editor.SelectionStart)))
+                selection.Start, selection.Length))
             {
                 context.DrawRectangle(highlight, pen, rect.Translate(new Vector(offset.X, offset.Y)));
                 if (ProfileRendering) DrawnRectangles++;

@@ -3,10 +3,21 @@ using JoJot.ViewModels;
 namespace JoJot.Tests.ViewModels;
 
 /// <summary>
-/// Tests for MainWindowViewModel.ParseFontSize and ClampFontSize.
+/// Tests for persisted font sizes and the editor's zoom display.
 /// </summary>
 public class FontSizeTests
 {
+    [Theory]
+    [InlineData(8, 62)]
+    [InlineData(13, 100)]
+    [InlineData(14, 108)]
+    [InlineData(16, 123)]
+    [InlineData(32, 246)]
+    public void FontSizePercentRoundsRelativeToDefault(int size, int expected)
+    {
+        MainWindowViewModel.FontSizePercent(size).Should().Be(expected);
+    }
+
     // ─── ParseFontSize ───────────────────────────────────────────
 
     [Fact]

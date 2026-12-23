@@ -1,17 +1,15 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
-using JoJot.Resources;
 
 namespace JoJot.AvaloniaExperiment;
 
 public sealed partial class MainWindow
 {
-    private Control MenuIcon(string key)
+    private Control MenuIcon(CommandInfo command)
     {
-        var geometry = (Geometry)Resources[key]!;
-        // Match the toolbar's filled silhouettes and single-stroke outlines.
-        if (key is "UndoGlyph" or "RedoGlyph" or "CopyGlyph" or "PasteGlyph" or "SaveGlyph" or "SaveAsGlyph" or "DeleteGlyph")
+        var geometry = (Geometry)Resources[command.Glyph!]!;
+        if (command.Filled)
             return new PathIcon { Data = geometry, Width = 15, Height = 15, Classes = { "menuFill" } };
 
         return new global::Avalonia.Controls.Shapes.Path
@@ -24,12 +22,12 @@ public sealed partial class MainWindow
     private ContextMenu BuildEditorContextMenu()
     {
         var menu = new ContextMenu();
-        var undo = ContextCommand(Strings.Help_Undo, "Ctrl+Z", "UndoGlyph", () => MoveHistory(false));
-        var redo = ContextCommand(Strings.Help_Redo, "Ctrl+Y", "RedoGlyph", () => MoveHistory(true));
-        var cut = ContextCommand(Strings.Help_Cut, "Ctrl+X", "CutGlyph", Editor.Cut);
-        var copy = ContextCommand(CoreLabel("Copy", "Kopírovat"), "Ctrl+C", "CopyGlyph", CopyNoteAsync);
-        var paste = ContextCommand(Strings.Help_Paste, "Ctrl+V", "PasteGlyph", Editor.Paste);
-        var all = ContextCommand(Strings.Help_SelectAll, "Ctrl+A", "SelectAllGlyph", Editor.SelectAll);
+        var undo = ContextCommand(AppCommands.Undo, () => MoveHistory(false));
+        var redo = ContextCommand(AppCommands.Redo, () => MoveHistory(true));
+        var cut = ContextCommand(AppCommands.Cut, Editor.Cut);
+        var copy = ContextCommand(AppCommands.Copy, CopyNoteAsync);
+        var paste = ContextCommand(AppCommands.Paste, Editor.Paste);
+        var all = ContextCommand(AppCommands.SelectAll, Editor.SelectAll);
         menu.Items.Add(undo);
         menu.Items.Add(redo);
         menu.Items.Add(new Separator());
@@ -49,18 +47,24 @@ public sealed partial class MainWindow
         return menu;
     }
 
-    private MenuItem ContextCommand(string header, string? gesture, string glyph, Action action) =>
-        ContextCommand(header, gesture, glyph, () =>
+    private void ConfigureMenuItem(MenuItem item, CommandInfo command)
+    {
+        item.Header = command.Label;
+        item.Icon = command.Glyph is null ? null : MenuIcon(command);
+        item.InputGesture = command.Gesture is null ? null : KeyGesture.Parse(command.Gesture);
+    }
+
+    private MenuItem ContextCommand(CommandInfo command, Action action) =>
+        ContextCommand(command, () =>
         {
             action();
             return Task.CompletedTask;
         });
 
-    private MenuItem ContextCommand(string header, string? gesture, string? glyph, Func<Task> action, bool enabled = true)
+    private MenuItem ContextCommand(CommandInfo command, Func<Task> action, bool enabled = true)
     {
-        var item = new MenuItem { Header = header, IsEnabled = enabled, Icon = glyph is null ? null : MenuIcon(glyph) };
-        if (gesture is not null)
-            item.InputGesture = KeyGesture.Parse(gesture);
+        var item = new MenuItem { IsEnabled = enabled };
+        ConfigureMenuItem(item, command);
         item.Click += async (_, _) => await action();
         return item;
     }

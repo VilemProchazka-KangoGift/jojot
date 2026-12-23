@@ -1,0 +1,116 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style Selector="Button.segment">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="8,6" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderThickness" Value="0,1,0,1" />
+  </Style>
+  <Style Selector="Button.segment.first">
+    <Setter Property="CornerRadius" Value="4,0,0,4" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Button.segment.last">
+    <Setter Property="CornerRadius" Value="0,4,4,0" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Button.segment.active:disabled">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource c-accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
+  </Style>
+  <Style Selector="Button.recordShortcut">
+    <Setter Property="MinWidth" Value="88" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.recordShortcut.panelAccent">
+    <Setter Property="ContentTemplate">
+      <DataTemplate x:DataType="x:String">
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Path Width="16" Height="16" VerticalAlignment="Center"
+                Data="M2,3 H14 Q15,3 15,4 V12 Q15,13 14,13 H2 Q1,13 1,12 V4 Q1,3 2,3 Z
+                      M3.5,5.5 h0.3 M6.4,5.5 h0.3 M9.3,5.5 h0.3 M12.2,5.5 h0.3
+                      M3.5,8 h0.3 M6.4,8 h0.3 M9.3,8 h0.3 M12.2,8 h0.3 M5.5,10.5 H10.5"
+                Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.25" StrokeLineCap="Round" />
+          <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+        </StackPanel>
+      </DataTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.recordShortcut:disabled">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+    <Setter Property="Cursor" Value="Arrow" />
+  </Style>
+  <Style Selector="Button.recordShortcut:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="TextBlock.panelHint, TextBlock.panelSection">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+  </Style>
+  <Style Selector="TextBlock.shortcutKey">
+    <Setter Property="FontFamily" Value="Consolas" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource c-accent}" />
+  </Style>
+  <Style Selector="Border.hotkeyBadge">
+    <Setter Property="Padding" Value="7,3" />
+    <Setter Property="MinWidth" Value="27" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="BorderThickness" Value="1,1,1,2" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
+    <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
+  </Style>
+  <Style Selector="Border.hotkeyBadge TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.hotkeyPrompt">
+    <Setter Property="Foreground" Value="{DynamicResource c-accent}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Border#PanelHost">
+    <Setter Property="Background" Value="{DynamicResource c-win-bg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
+    <Setter Property="BorderThickness" Value="1,1,0,0" />
+  </Style>
+  <Style Selector="Border#PanelHost.helpCard">
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.segment.active:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
+  </Style>
+  <Style Selector="Border.fontStepper">
+    <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="7" />
+  </Style>
+  <Style Selector="Image.aboutLogo">
+    <Setter Property="Source" Value="/Assets/jojot.png" />
+    <!-- The logo has 12 transparent pixels at the left of its 256 px canvas. -->
+    <Setter Property="Margin" Value="-3,0,0,0" />
+    <Setter Property="Width" Value="64" />
+    <Setter Property="Height" Value="64" />
+  </Style>
+  <Style Selector="Border.panelRule">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Margin" Value="0,0,0,8" />
+    <Setter Property="Background" Value="{DynamicResource c-border}" />
+  </Style>
+  <Style Selector="TextBlock.emptyPreview">
+    <Setter Property="FontStyle" Value="Italic" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+  </Style>
+</Styles>

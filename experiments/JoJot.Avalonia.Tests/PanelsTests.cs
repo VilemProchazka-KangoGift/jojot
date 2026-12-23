@@ -281,18 +281,16 @@ public sealed class PanelsTests
     [AvaloniaFact]
     public async Task ShortcutRecordingIgnoresUnmodifiedKeysAndCancelsWithEscape()
     {
-        var previousPause = MainWindow.PauseGlobalShortcut;
-        var previousRecord = MainWindow.RecordGlobalShortcutAsync;
-        var previousDisplay = MainWindow.CurrentGlobalShortcut;
+        var previous = MainWindow.Shortcuts;
         var pauses = new List<bool>();
         var keys = new List<(Key, KeyModifiers)>();
-        MainWindow.PauseGlobalShortcut = pauses.Add;
-        MainWindow.RecordGlobalShortcutAsync = (key, modifiers) =>
-        {
-            keys.Add((key, modifiers));
-            return Task.FromResult(true);
-        };
-        MainWindow.CurrentGlobalShortcut = () => keys.Count == 0 ? "Win + Shift + N" : "Ctrl + F9";
+        MainWindow.Shortcuts = new HotkeySession(
+            () => keys.Count == 0 ? new ShortcutKeys("Win", "Shift", "N") : new ShortcutKeys("Ctrl", "F9"),
+            (key, modifiers) =>
+            {
+                keys.Add((key, modifiers));
+                return Task.FromResult(true);
+            }, pauses.Add);
         try
         {
             await using var fixture = new MainWindowTests.WindowFixture();
@@ -328,9 +326,7 @@ public sealed class PanelsTests
         }
         finally
         {
-            MainWindow.PauseGlobalShortcut = previousPause;
-            MainWindow.RecordGlobalShortcutAsync = previousRecord;
-            MainWindow.CurrentGlobalShortcut = previousDisplay;
+            MainWindow.Shortcuts = previous;
         }
     }
 
@@ -655,38 +651,6 @@ public sealed class PanelsTests
     {
         var menu = Assert.IsType<MenuItem>(window.FindControl<MenuItem>(name));
         menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, menu));
-    }
-
-    [Theory]
-    [InlineData(0, 2)]
-    [InlineData(1, 2d / 24)]
-    [InlineData(2, 14)]
-    [InlineData(3, 60)]
-    public void CleanupUsesStrictAgeAndExplicitPinnedInclusion(int unitIndex, double elapsedDays)
-    {
-        var now = new DateTime(2026, 6, 15, 12, 0, 0);
-        var expected = now.AddDays(-elapsedDays);
-        var cutoff = MainWindow.GetTabCleanupCutoff("2", unitIndex, now);
-        Assert.Equal(expected, cutoff);
-        var older = new NoteTab { UpdatedAt = expected.AddSeconds(-1) };
-        var pinned = new NoteTab { UpdatedAt = expected.AddSeconds(-1), Pinned = true };
-        var exact = new NoteTab { UpdatedAt = expected };
-
-        Assert.Equal(new[] { older }, MainWindow.GetTabCleanupCandidates([older, pinned, exact], cutoff, false));
-        Assert.Equal(new[] { older, pinned }, MainWindow.GetTabCleanupCandidates([older, pinned, exact], cutoff, true));
-        Assert.Null(MainWindow.GetTabCleanupCutoff("0", unitIndex, now));
-        Assert.Equal(DateTime.MinValue, MainWindow.GetTabCleanupCutoff(int.MaxValue.ToString(), unitIndex, now));
-    }
-
-    [Theory]
-    [InlineData(null, 13)]
-    [InlineData("oops", 13)]
-    [InlineData("3", 8)]
-    [InlineData("24", 24)]
-    [InlineData("900", 32)]
-    public void ReadsCompatibleFontPreferences(string? stored, int expected)
-    {
-        Assert.Equal(expected, MainWindow.ParsePanelFontSize(stored));
     }
 
     [Fact]

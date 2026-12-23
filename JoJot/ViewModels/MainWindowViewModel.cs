@@ -593,37 +593,7 @@ public sealed class MainWindowViewModel : ObservableObject
     internal static int ClampFontSize(int current, int delta) =>
         Math.Clamp(current + delta, FontSizeMin, FontSizeMax);
 
-    // ─── Editor State ───────────────────────────────────────────────────
-
-    private bool _isRestoringContent;
-
-    /// <summary>
-    /// True when programmatically setting editor content (suppresses autosave triggers).
-    /// Replaces the old _suppressTextChanged field.
-    /// </summary>
-    public bool IsRestoringContent
-    {
-        get => _isRestoringContent;
-        set => SetProperty(ref _isRestoringContent, value);
-    }
-
-    /// <summary>
-    /// Saves current editor state to the active tab model before switching away.
-    /// Returns false if there's no active tab.
-    /// </summary>
-    internal bool SaveEditorStateToTab(string editorContent, int caretIndex, int scrollOffset)
-    {
-        if (ActiveTab is null) return false;
-
-        bool contentChanged = ActiveTab.Content != editorContent;
-        ActiveTab.Content = editorContent;
-        ActiveTab.CursorPosition = caretIndex;
-        ActiveTab.EditorScrollOffset = scrollOffset;
-        if (contentChanged)
-            ActiveTab.UpdatedAt = DateTime.Now;
-
-        return contentChanged;
-    }
+    internal static int FontSizePercent(int size) => (int)Math.Round(size * 100.0 / FontSizeDefault);
 
     /// <summary>
     /// Generates a default filename for Save As.
@@ -669,250 +639,29 @@ public sealed class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(FilteredTabs));
     }
 
-    // ─── Panel State ────────────────────────────────────────────────────
-
-    private bool _isPreferencesOpen;
-    private bool _isCleanupOpen;
-    private bool _isRecoveryOpen;
-    private bool _isHelpOpen;
-    private bool _isFindPanelOpen;
+    // ─── Cleanup and note previews ──────────────────────────────────────
 
     /// <summary>
-    /// Whether the preferences side panel is open.
+    /// Age units are days, hours, weeks and 30-day months. Large ages saturate
+    /// at the earliest date so the preview and startup cleanup both match nothing.
     /// </summary>
-    public bool IsPreferencesOpen
+    internal static DateTime? GetTabCleanupCutoff(string? ageText, int unitIndex, DateTime now)
     {
-        get => _isPreferencesOpen;
-        set => SetProperty(ref _isPreferencesOpen, value);
+        if (!int.TryParse(ageText, out var age) || age < 1)
+            return null;
+
+        var days = unitIndex switch { 1 => age / 24d, 2 => age * 7d, 3 => age * 30d, _ => age };
+        var elapsedDays = (now - DateTime.MinValue).TotalDays;
+        return days >= elapsedDays ? DateTime.MinValue : now.AddDays(-days);
     }
 
-    /// <summary>
-    /// Whether the cleanup side panel is open.
-    /// </summary>
-    public bool IsCleanupOpen
+    internal static NoteTab[] GetTabCleanupCandidates(IEnumerable<NoteTab> tabs, DateTime? cutoff, bool includePinned) =>
+        cutoff is { } date ? tabs.Where(tab => tab.UpdatedAt < date && (includePinned || !tab.Pinned)).ToArray() : [];
+
+    internal static string Excerpt(string content)
     {
-        get => _isCleanupOpen;
-        set => SetProperty(ref _isCleanupOpen, value);
-    }
-
-    /// <summary>
-    /// Whether the recovery side panel is open.
-    /// </summary>
-    public bool IsRecoveryOpen
-    {
-        get => _isRecoveryOpen;
-        set => SetProperty(ref _isRecoveryOpen, value);
-    }
-
-    /// <summary>
-    /// Whether the help overlay is visible.
-    /// </summary>
-    public bool IsHelpOpen
-    {
-        get => _isHelpOpen;
-        set => SetProperty(ref _isHelpOpen, value);
-    }
-
-    /// <summary>
-    /// Whether the find/replace side panel is open.
-    /// </summary>
-    public bool IsFindPanelOpen
-    {
-        get => _isFindPanelOpen;
-        set => SetProperty(ref _isFindPanelOpen, value);
-    }
-
-    /// <summary>
-    /// Closes all side panels (preferences, cleanup, recovery, find).
-    /// Help overlay is not a side panel and is excluded.
-    /// </summary>
-    internal void CloseAllSidePanels()
-    {
-        IsPreferencesOpen = false;
-        IsCleanupOpen = false;
-        IsRecoveryOpen = false;
-        IsFindPanelOpen = false;
-    }
-
-    // ─── Cleanup Logic ──────────────────────────────────────────────────
-
-    /// <summary>
-    /// Computes the cutoff DateTime for cleanup filtering.
-    /// Returns null if age is less than 1.
-    /// </summary>
-    /// <param name="age">Number of time units.</param>
-    /// <param name="unitIndex">0=days, 1=hours, 2=weeks, 3=months.</param>
-    /// <param name="now">Current time (pass DateTime.Now; explicit for testability).</param>
-    internal static DateTime? GetCleanupCutoffDate(int age, int unitIndex, DateTime now)
-    {
-        if (age < 1) return null;
-
-        var span = unitIndex switch
-        {
-            0 => TimeSpan.FromDays(age),        // days
-            1 => TimeSpan.FromHours(age),       // hours
-            2 => TimeSpan.FromDays(age * 7),    // weeks
-            3 => TimeSpan.FromDays(age * 30),   // months (approximate)
-            _ => TimeSpan.FromDays(age)
-        };
-
-        return now - span;
-    }
-
-    /// <summary>
-    /// Returns tabs matching the cleanup filter criteria.
-    /// </summary>
-    internal List<NoteTab> GetCleanupCandidates(DateTime cutoff, bool includePinned)
-    {
-        return Tabs
-            .Where(t => t.UpdatedAt < cutoff && (includePinned || !t.Pinned))
-            .ToList();
-    }
-
-    /// <summary>
-    /// Extracts a ~50 char content excerpt for cleanup preview rows.
-    /// Returns empty if tab has no custom name (DisplayLabel already shows content).
-    /// </summary>
-    internal static string GetCleanupExcerpt(NoteTab tab)
-    {
-        if (string.IsNullOrWhiteSpace(tab.Content) || string.IsNullOrWhiteSpace(tab.Name))
-            return "";
-
-        // Single-pass: trim leading whitespace, replace newlines, cap at 50 chars
-        var span = tab.Content.AsSpan().TrimStart();
-        int limit = Math.Min(span.Length, 50);
-        var sb = new System.Text.StringBuilder(limit + 3);
-        for (int i = 0; i < limit; i++)
-        {
-            char c = span[i];
-            sb.Append(c is '\n' or '\r' ? ' ' : c);
-        }
-        if (span.Length > 50) sb.Append("...");
-        return sb.ToString();
-    }
-
-    // ─── Desktop Drag State ─────────────────────────────────────────────
-
-    private bool _isDragOverlayActive;
-    private string? _dragFromDesktopGuid;
-    private string? _dragToDesktopGuid;
-    private string? _dragToDesktopName;
-    private bool _isMisplaced;
-
-    /// <summary>
-    /// Whether the drag resolution overlay is currently showing.
-    /// </summary>
-    public bool IsDragOverlayActive
-    {
-        get => _isDragOverlayActive;
-        set => SetProperty(ref _isDragOverlayActive, value);
-    }
-
-    /// <summary>
-    /// Origin desktop GUID when a window drag is in progress.
-    /// </summary>
-    public string? DragFromDesktopGuid
-    {
-        get => _dragFromDesktopGuid;
-        set => SetProperty(ref _dragFromDesktopGuid, value);
-    }
-
-    /// <summary>
-    /// Target desktop GUID when a window drag is in progress.
-    /// </summary>
-    public string? DragToDesktopGuid
-    {
-        get => _dragToDesktopGuid;
-        set => SetProperty(ref _dragToDesktopGuid, value);
-    }
-
-    /// <summary>
-    /// Target desktop display name when a window drag is in progress.
-    /// </summary>
-    public string? DragToDesktopName
-    {
-        get => _dragToDesktopName;
-        set => SetProperty(ref _dragToDesktopName, value);
-    }
-
-    /// <summary>
-    /// Whether this window's stored desktop GUID doesn't match where it's currently located.
-    /// </summary>
-    public bool IsMisplaced
-    {
-        get => _isMisplaced;
-        set => SetProperty(ref _isMisplaced, value);
-    }
-
-    /// <summary>
-    /// Actions the UI should take when a window drag is detected.
-    /// </summary>
-    internal enum DragAction
-    {
-        /// <summary>Window moved back to original desktop — dismiss overlay.</summary>
-        Dismiss,
-        /// <summary>Same target as current — do nothing.</summary>
-        NoOp,
-        /// <summary>Different target while overlay is already showing — update in place.</summary>
-        UpdateTarget,
-        /// <summary>First drag detection — show overlay.</summary>
-        ShowNew
-    }
-
-    /// <summary>
-    /// Evaluates what action to take when a window drag to a new desktop is detected.
-    /// Pure logic — no side effects.
-    /// </summary>
-    internal DragAction EvaluateDrag(string toGuid)
-    {
-        if (IsDragOverlayActive)
-        {
-            if (toGuid.Equals(DragFromDesktopGuid, StringComparison.OrdinalIgnoreCase))
-                return DragAction.Dismiss;
-            if (toGuid.Equals(DragToDesktopGuid, StringComparison.OrdinalIgnoreCase))
-                return DragAction.NoOp;
-            return DragAction.UpdateTarget;
-        }
-        return DragAction.ShowNew;
-    }
-
-    /// <summary>
-    /// Sets initial drag state when a new drag begins.
-    /// </summary>
-    internal void BeginDrag(string fromGuid, string toGuid, string toName)
-    {
-        IsDragOverlayActive = true;
-        DragFromDesktopGuid = fromGuid;
-        DragToDesktopGuid = toGuid;
-        DragToDesktopName = toName;
-    }
-
-    /// <summary>
-    /// Updates the drag target when the window is moved to a different desktop
-    /// while the overlay is already showing.
-    /// </summary>
-    internal void UpdateDragTarget(string toGuid, string toName)
-    {
-        DragToDesktopGuid = toGuid;
-        DragToDesktopName = toName;
-    }
-
-    /// <summary>
-    /// Clears all drag state after resolution (keep/merge/cancel/dismiss).
-    /// </summary>
-    internal void ResetDragState()
-    {
-        IsDragOverlayActive = false;
-        DragFromDesktopGuid = null;
-        DragToDesktopGuid = null;
-        DragToDesktopName = null;
-    }
-
-    /// <summary>
-    /// Tests whether this window is on a different desktop than expected.
-    /// </summary>
-    internal bool IsMisplacedOnDesktop(string currentDesktopGuid)
-    {
-        return !currentDesktopGuid.Equals(DesktopGuid, StringComparison.OrdinalIgnoreCase);
+        var trimmed = content.TrimStart();
+        var summary = trimmed.Length > 50 ? trimmed[..50] + "..." : trimmed;
+        return summary.Replace('\r', ' ').Replace('\n', ' ');
     }
 }

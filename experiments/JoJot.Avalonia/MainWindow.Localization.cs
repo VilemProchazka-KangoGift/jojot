@@ -6,48 +6,46 @@ namespace JoJot.AvaloniaExperiment;
 
 public sealed partial class MainWindow
 {
-    private static string CoreLabel(string english, string czech) =>
-        Strings.Culture?.TwoLetterISOLanguageName == "cs" ? czech : english;
-
-    private static string OpenFilesLabel => CoreLabel("Open File(s)…", "Otevřít soubor(y)…");
-
     private void LocalizeCoreControls()
     {
-        AutomationProperties.SetName(AddButton, Strings.Date_NewNote);
-        ToolTip.SetTip(AddButton, Strings.Tooltip_NewTab);
-        OpenFilesMenuItem.Header = OpenFilesLabel;
+        AutomationProperties.SetName(HamburgerButton, Strings.Tooltip_Menu);
+        ConfigureMenuItem(RecoveryMenuItem, new(Strings.Menu_Recover, Glyph: "RecoverGlyph"));
+        ConfigureMenuItem(CleanupMenuItem, new(Strings.Menu_Cleanup, Glyph: "CleanupGlyph"));
+        ConfigureMenuItem(OpenFilesMenuItem, AppCommands.OpenFiles);
+        ConfigureMenuItem(PreferencesMenuItem, new(Strings.Menu_Preferences, Glyph: "PreferencesGlyph"));
+        ConfigureMenuItem(ExitMenuItem, new(Strings.Menu_Exit, Glyph: "ExitGlyph"));
+        UpdateOrphanBadge();
+
         SearchBox.PlaceholderText = Strings.Search_Placeholder;
         AutomationProperties.SetName(SearchBox, Strings.Search_Placeholder);
-        AutomationProperties.SetName(NoteList, CoreLabel("Notes", "Poznámky"));
-        AutomationProperties.SetName(Editor, CoreLabel("Note editor", "Editor poznámky"));
+        AutomationProperties.SetName(NoteList, Strings.Accessibility_Notes);
+        AutomationProperties.SetName(Editor, Strings.Accessibility_Editor);
         Editor.ContextFlyout = null;
         Editor.ContextMenu = BuildEditorContextMenu();
-        SelectionCopyLabel.Text = CoreLabel("Copy", "Kopírovat");
-        SelectionCutLabel.Text = Strings.Help_Cut;
+        SelectionCopyLabel.Text = AppCommands.Copy.Label;
+        SelectionCutLabel.Text = AppCommands.Cut.Label;
         AutomationProperties.SetName(SelectionCopy, SelectionCopyLabel.Text);
         AutomationProperties.SetName(SelectionCut, SelectionCutLabel.Text);
         UndoToastButton.Content = Strings.Common_Undo;
+        AutomationProperties.SetName(DismissToastButton, Strings.Accessibility_DismissNotification);
         DropHeading.Text = Strings.Drop_FileHere;
         DropHint.Text = Strings.Drop_Hint;
-        LabelToolbarButton(CloneButton, Strings.Ctx_Clone, Strings.Tooltip_Clone);
-        LabelToolbarButton(CopyButton, Strings.Help_Copy, Strings.Tooltip_Copy);
-        LabelToolbarButton(PasteButton, Strings.Help_Paste, Strings.Tooltip_Paste);
-        LabelToolbarButton(SaveButton, Strings.Ctx_Save, Strings.Tooltip_Save);
-        LabelToolbarButton(SaveAsButton, Strings.Ctx_SaveAs, Strings.Tooltip_SaveAs);
-        LabelToolbarButton(FindButton, Strings.Find_Header, Strings.Tooltip_Find);
-        LabelToolbarButton(DeleteButton, Strings.Ctx_Delete, Strings.Tooltip_Delete);
-        LabelToolbarButton(UndoButton, Strings.Help_Undo, Strings.Tooltip_Undo);
-        LabelToolbarButton(RedoButton, Strings.Help_Redo, Strings.Tooltip_Redo);
+
+        LabelToolbarButton(AddButton, AppCommands.NewTab, Strings.Date_NewNote);
+        LabelToolbarButton(CloneButton, AppCommands.CloneTab);
+        LabelToolbarButton(CopyButton, AppCommands.Copy, Strings.Help_Copy);
+        LabelToolbarButton(PasteButton, AppCommands.Paste);
+        LabelToolbarButton(SaveButton, AppCommands.Save);
+        LabelToolbarButton(SaveAsButton, AppCommands.SaveAs);
+        LabelToolbarButton(FindButton, AppCommands.Find);
+        LabelToolbarButton(DeleteButton, AppCommands.Delete);
+        LabelToolbarButton(UndoButton, AppCommands.Undo);
+        LabelToolbarButton(RedoButton, AppCommands.Redo);
     }
 
     private async Task RefreshLanguageAsync()
     {
         LocalizeCoreControls();
-        PreferencesMenuItem.Header = Strings.Menu_Preferences;
-        CleanupMenuItem.Header = Strings.Menu_Cleanup;
-        RecoveryMenuItem.Header = Strings.Menu_Recover;
-        ExitMenuItem.Header = Strings.Menu_Exit;
-        UpdateOrphanBadge();
         foreach (var note in _notes)
             note.RefreshLocalizedLabels();
         UpdateEditorTitle();
@@ -56,7 +54,7 @@ public sealed partial class MainWindow
 
         RefreshFindLanguage();
         var panel = _currentPanel;
-        if (panel is null || !_ready || _busy || _closing || _recordingGlobalShortcut)
+        if (panel is null || !_ready || _busy || _closing || _hotkeyRecorder?.IsRecording == true)
             return;
 
         DismissSidePanel();
@@ -69,9 +67,9 @@ public sealed partial class MainWindow
         }
     }
 
-    private static void LabelToolbarButton(Button button, string label, string tooltip)
+    private static void LabelToolbarButton(Button button, CommandInfo command, string? accessibleName = null)
     {
-        AutomationProperties.SetName(button, label);
-        ToolTip.SetTip(button, tooltip);
+        AutomationProperties.SetName(button, accessibleName ?? command.Label);
+        ToolTip.SetTip(button, command.Tooltip);
     }
 }

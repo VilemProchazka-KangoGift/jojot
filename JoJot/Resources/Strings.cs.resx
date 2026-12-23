@@ -256,4 +256,50 @@ Tuto kartu můžete kdykoliv smazat.</value></data>
   <data name="Language_RestartTitle" xml:space="preserve"><value>Vyžadován restart</value></data>
   <data name="Language_RestartMessage" xml:space="preserve"><value>JoJot je potřeba restartovat pro změnu jazyka.</value></data>
   <data name="Language_RestartButton" xml:space="preserve"><value>Restartovat</value></data>
+
+  <!-- Avalonia controls and messages -->
+  <data name="Accessibility_Editor" xml:space="preserve"><value>Editor poznámky</value></data>
+  <data name="Accessibility_Notes" xml:space="preserve"><value>Poznámky</value></data>
+  <data name="Cleanup_MatchingTabs" xml:space="preserve"><value>Odpovídající karty</value></data>
+  <data name="Cleanup_PreviewCount" xml:space="preserve"><value>Zobrazeno {0} z {1} odpovídajících karet.</value></data>
+  <data name="Common_CloseWindow" xml:space="preserve"><value>Zavřít okno</value></data>
+  <data name="Ctx_Copy" xml:space="preserve"><value>Kopírovat</value></data>
+  <data name="Ctx_ReopenEncoding" xml:space="preserve"><value>Znovu otevřít s kódováním</value></data>
+  <data name="File_SaveBeforeChangingEncoding" xml:space="preserve"><value>Před změnou kódování uložte nebo vraťte neuložené úpravy.</value></data>
+  <data name="File_SaveConflict" xml:space="preserve"><value>Soubor se změnil nebo původní verze není známá. Vyberte umístění pomocí Uložit jako (Ctrl+Shift+S).</value></data>
+  <data name="File_UsesUnicode" xml:space="preserve"><value>Tento soubor používá Unicode.</value></data>
+  <data name="Find_Clear" xml:space="preserve"><value>Vymazat text</value></data>
+  <data name="Find_Close" xml:space="preserve"><value>Zavřít hledání</value></data>
+  <data name="Find_MatchCase" xml:space="preserve"><value>Rozlišovat velikost písmen</value></data>
+  <data name="Find_Next" xml:space="preserve"><value>Další shoda</value></data>
+  <data name="Find_Previous" xml:space="preserve"><value>Předchozí shoda</value></data>
+  <data name="Find_ReplacementTooLong" xml:space="preserve"><value>Po nahrazení by text přesáhl 16 777 216 znaků. Zkuste kratší náhradu.</value></data>
+  <data name="Find_WholeWord" xml:space="preserve"><value>Celá slova</value></data>
+  <data name="Menu_OpenFiles" xml:space="preserve"><value>Otevřít soubor(y)…</value></data>
+  <data name="Move_ClearPending" xml:space="preserve"><value>Vymazat záznam o přesunu</value></data>
+  <data name="Move_ConfirmClear" xml:space="preserve"><value>Vymazat záznam o přesunu po kontrole uvedených poznámek? Poznámky a relace zůstanou na svém místě.</value></data>
+  <data name="Move_Destination" xml:space="preserve"><value>Cílová plocha</value></data>
+  <data name="Move_Interrupted" xml:space="preserve"><value>Přerušený přesun plochy</value></data>
+  <data name="Move_MissingDestination" xml:space="preserve"><value>Cílová plocha nebyla zaznamenána.</value></data>
+  <data name="Move_OpenDesktop" xml:space="preserve"><value>Otevřít plochu</value></data>
+  <data name="Move_PlacementFailed" xml:space="preserve"><value>Okno se nepodařilo umístit na správnou plochu. Poznámky zůstávají v původní relaci.</value></data>
+  <data name="Move_PreviewHint" xml:space="preserve"><value>Náhledy ukazují, kde jsou poznámky právě uloženy.</value></data>
+  <data name="Move_RetryLoading" xml:space="preserve"><value>Poznámky byly přesunuty. Zkuste je načíst znovu nebo zavřete okno a znovu otevřete JoJot.</value></data>
+  <data name="Move_ReviewLater" xml:space="preserve"><value>Zkontrolovat později</value></data>
+  <data name="Move_Source" xml:space="preserve"><value>Zdrojová plocha</value></data>
+  <data name="Notes_Count_Few" xml:space="preserve"><value>{0} poznámky</value></data>
+  <data name="Notes_Count_One" xml:space="preserve"><value>{0} poznámka</value></data>
+  <data name="Notes_Count_Other" xml:space="preserve"><value>{0} poznámek</value></data>
+  <data name="Notes_FilteredCount" xml:space="preserve"><value>{0} z {1} poznámek</value></data>
+  <data name="Pref_LastNote" xml:space="preserve"><value>Poslední poznámka</value></data>
+  <data name="Pref_NewNote" xml:space="preserve"><value>Nová poznámka</value></data>
+  <data name="Pref_SectionStartup" xml:space="preserve"><value>SPUŠTĚNÍ</value></data>
+  <data name="Recovery_ConfirmDelete" xml:space="preserve"><value>Trvale odstranit tuto relaci a všechny její poznámky včetně připnutých?</value></data>
+  <data name="Recovery_OpenSavedSession" xml:space="preserve"><value>Otevřít uloženou relaci</value></data>
+  <data name="Recovery_ReviewMove" xml:space="preserve"><value>Před obnovením této relace zkontrolujte přerušený přesun.</value></data>
+  <data name="Toast_CannotRenameFile" xml:space="preserve"><value>Otevřené soubory nelze přejmenovat.</value></data>
+  <data name="Toast_RecoveredMissingNote" xml:space="preserve"><value>Původní poznámka chyběla. Úpravy byly obnoveny v nové poznámce.</value></data>
+  <data name="Accessibility_DismissNotification" xml:space="preserve"><value>Zavřít oznámení</value></data>
+  <data name="Accessibility_FileBackedNote" xml:space="preserve"><value>Poznámka propojená se souborem</value></data>
+  <data name="Status_Opening" xml:space="preserve"><value>Otevírání poznámek…</value></data>
 </root>

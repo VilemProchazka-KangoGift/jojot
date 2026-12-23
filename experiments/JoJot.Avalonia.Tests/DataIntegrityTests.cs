@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using JoJot.Models;
 using JoJot.Services;
+using JoJot.ViewModels;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
@@ -237,7 +238,7 @@ public sealed partial class MainWindowTests
         await window.RenameNoteAsync(tab, "new title");
         var stored = (await NoteStore.GetNotesForDesktopAsync(window.DesktopGuid)).Single(n => n.Id == id);
         Assert.True(stored.UpdatedAt > cutoff);
-        Assert.Empty(MainWindow.GetTabCleanupCandidates([tab], cutoff, false));
+        Assert.Empty(MainWindowViewModel.GetTabCleanupCandidates([tab], cutoff, false));
     }
 
     [AvaloniaFact]
@@ -324,7 +325,7 @@ public sealed partial class MainWindowTests
             Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path)));
         await window.SaveNoteToPathCoreAsync(tab, first);
         var cutoff = DateTime.Now.AddDays(-7);
-        Assert.Empty(MainWindow.GetTabCleanupCandidates([tab], cutoff, false));
+        Assert.Empty(MainWindowViewModel.GetTabCleanupCandidates([tab], cutoff, false));
         Assert.Empty(await NoteStore.DeleteCleanupNotesAsync([id], window.DesktopGuid, cutoff, true));
         Assert.NotNull(await PreferenceStore.GetPreferenceAsync(KeyFor(first)));
         try { Assert.DoesNotContain(KeyFor(first), (await PreferenceStore.InitializeCacheAsync()).Keys); }

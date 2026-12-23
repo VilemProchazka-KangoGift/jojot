@@ -161,8 +161,7 @@ internal sealed class ExperimentApp : Application
     private bool _shuttingDown;
     private bool _probePendingObserved;
     private string? _probeSource;
-    private uint _hotkeyModifiers = 0x000C;
-    private uint _hotkeyKey = 0x4E;
+    private ShortcutBinding _shortcut = ShortcutBinding.Default;
     internal static bool ManagesStorageLifetime { get; private set; }
 
     internal static InstanceChannel? Channel { get; set; }
@@ -483,14 +482,13 @@ internal sealed class ExperimentApp : Application
                 return Task.CompletedTask;
             };
             MainWindow.SaveWindowGeometryAsync = SaveWindowGeometryAsync;
-            MainWindow.CurrentGlobalShortcut = FormatHotkey;
-            MainWindow.PauseGlobalShortcut = paused =>
+            MainWindow.Shortcuts = new HotkeySession(() => _shortcut.Display,
+                SupportsGlobalHotkey ? UpdateHotkeyAsync : null, paused =>
             {
                 _hotkey?.PauseForRecording(paused);
                 _x11Hotkey?.PauseForRecording(paused);
                 _macHotkey?.PauseForRecording(paused);
-            };
-            MainWindow.RecordGlobalShortcutAsync = SupportsGlobalHotkey ? UpdateHotkeyAsync : null;
+            });
             desktop.ShutdownRequested += (_, args) =>
             {
                 if (!FlushForSessionEnd())
@@ -699,11 +697,13 @@ internal sealed class ExperimentApp : Application
         try
         {
             await EnsureStorageAsync();
-            var modifiers = await PreferenceStore.GetPreferenceAsync("hotkey_modifiers");
-            var key = await PreferenceStore.GetPreferenceAsync("hotkey_vk");
-            _hotkeyModifiers = uint.TryParse(modifiers, out var m) ? m : 0x000C;
-            _hotkeyKey = uint.TryParse(key, out var k) ? k : 0x4E;
+            var modifiers = await PreferenceStore.GetPreferenceAsync(PreferenceStore.ShortcutModifiers);
+            var key = await PreferenceStore.GetPreferenceAsync(PreferenceStore.ShortcutKey);
+            _shortcut = new ShortcutBinding(
+                uint.TryParse(modifiers, out var m) ? m : ShortcutBinding.Default.Modifiers,
+                uint.TryParse(key, out var k) ? k : ShortcutBinding.Default.VirtualKey);
             StartHotkey();
+            MainWindow.Shortcuts.Refresh();
             if (!HotkeyRegistered)
                 foreach (var window in _windows.Values) window.ShowGlobalHotkeyConflict();
         }
@@ -721,21 +721,11 @@ internal sealed class ExperimentApp : Application
                 WindowActivation.Activate(target);
             });
         if (GlobalHotkey.IsSupported)
-            _hotkey ??= new GlobalHotkey(_hotkeyModifiers, _hotkeyKey, ActivateCurrentWorkspace);
+            _hotkey ??= new GlobalHotkey(_shortcut.Modifiers, _shortcut.VirtualKey, ActivateCurrentWorkspace);
         else if (X11GlobalHotkey.IsSupported)
-            _x11Hotkey ??= new X11GlobalHotkey(_hotkeyModifiers, _hotkeyKey, ActivateCurrentWorkspace);
+            _x11Hotkey ??= new X11GlobalHotkey(_shortcut.Modifiers, _shortcut.VirtualKey, ActivateCurrentWorkspace);
         else if (MacGlobalHotkey.IsSupported)
-            _macHotkey ??= new MacGlobalHotkey(_hotkeyModifiers, _hotkeyKey, ActivateCurrentWorkspace);
-    }
-
-    private string FormatHotkey()
-    {
-        var mac = OperatingSystem.IsMacOS();
-        var meta = mac ? "Command + " : OperatingSystem.IsLinux() ? "Super + " : "Win + ";
-        var alt = mac ? "Option + " : "Alt + ";
-        return $"{((_hotkeyModifiers & 8) != 0 ? meta : "")}{((_hotkeyModifiers & 2) != 0 ? "Ctrl + " : "")}" +
-               $"{((_hotkeyModifiers & 1) != 0 ? alt : "")}{((_hotkeyModifiers & 4) != 0 ? "Shift + " : "")}" +
-               GlobalHotkey.KeyName(_hotkeyKey);
+            _macHotkey ??= new MacGlobalHotkey(_shortcut.Modifiers, _shortcut.VirtualKey, ActivateCurrentWorkspace);
     }
 
     private void StopHotkey()
@@ -748,44 +738,21 @@ internal sealed class ExperimentApp : Application
         _macHotkey = null;
     }
 
-    private async Task<bool> UpdateHotkeyAsync(Key key, KeyModifiers modifiers)
+    private Task<bool> UpdateHotkeyAsync(Key key, KeyModifiers modifiers)
     {
-        uint vk;
-        if (key is >= Key.A and <= Key.Z) vk = (uint)(key - Key.A) + 0x41;
-        else if (key is >= Key.D0 and <= Key.D9) vk = (uint)(key - Key.D0) + 0x30;
-        else if (key is >= Key.F1 and <= Key.F24) vk = (uint)(key - Key.F1) + 0x70;
-        else if (key is >= Key.NumPad0 and <= Key.NumPad9) vk = (uint)(key - Key.NumPad0) + 0x60;
-        else vk = key.ToString() switch
-        {
-            "Back" => 0x08, "Tab" => 0x09, "Return" or "Enter" => 0x0D,
-            "Pause" => 0x13, "Capital" or "CapsLock" => 0x14, "Escape" => 0x1B,
-            "Space" => 0x20, "PageUp" or "Prior" => 0x21, "PageDown" or "Next" => 0x22,
-            "End" => 0x23, "Home" => 0x24, "Left" => 0x25, "Up" => 0x26,
-            "Right" => 0x27, "Down" => 0x28, "Insert" => 0x2D, "Delete" => 0x2E,
-            "Multiply" => 0x6A, "Add" => 0x6B, "Separator" => 0x6C,
-            "Subtract" => 0x6D, "Decimal" => 0x6E, "Divide" => 0x6F,
-            "NumLock" => 0x90, "Scroll" => 0x91,
-            "OemSemicolon" or "Oem1" => 0xBA, "OemPlus" => 0xBB,
-            "OemComma" => 0xBC, "OemMinus" => 0xBD, "OemPeriod" => 0xBE,
-            "OemQuestion" or "Oem2" => 0xBF, "OemTilde" or "Oem3" => 0xC0,
-            "OemOpenBrackets" or "Oem4" => 0xDB, "OemPipe" or "Oem5" => 0xDC,
-            "OemCloseBrackets" or "Oem6" => 0xDD, "OemQuotes" or "Oem7" => 0xDE,
-            "Oem8" => 0xDF, "OemBackslash" or "Oem102" => 0xE2,
-            _ => 0
-        };
+        var next = ShortcutBinding.FromKey(key, modifiers);
+        var vk = next.VirtualKey;
         if (vk == 0 || (!GlobalHotkey.IsSupported &&
             !(X11GlobalHotkey.IsSupported && X11GlobalHotkey.SupportsKey(vk)) &&
-            !(MacGlobalHotkey.IsSupported && MacGlobalHotkey.SupportsKey(vk)))) return false;
-        uint flags = 0;
-        if (modifiers.HasFlag(KeyModifiers.Alt)) flags |= 1;
-        if (modifiers.HasFlag(KeyModifiers.Control)) flags |= 2;
-        if (modifiers.HasFlag(KeyModifiers.Shift)) flags |= 4;
-        if (modifiers.HasFlag(KeyModifiers.Meta)) flags |= 8;
-        var oldModifiers = _hotkeyModifiers;
-        var oldKey = _hotkeyKey;
+            !(MacGlobalHotkey.IsSupported && MacGlobalHotkey.SupportsKey(vk)))) return Task.FromResult(false);
+
+        return next.TryApplyAsync(_shortcut, RegisterShortcut, PreferenceStore.SetGlobalShortcutAsync);
+    }
+
+    private bool RegisterShortcut(ShortcutBinding binding)
+    {
         StopHotkey();
-        _hotkeyModifiers = flags;
-        _hotkeyKey = vk;
+        _shortcut = binding;
         try
         {
             StartHotkey();
@@ -794,17 +761,7 @@ internal sealed class ExperimentApp : Application
         {
             LogService.Warn("Could not register the requested global shortcut", ex);
         }
-        if (!HotkeyRegistered)
-        {
-            StopHotkey();
-            _hotkeyModifiers = oldModifiers;
-            _hotkeyKey = oldKey;
-            StartHotkey();
-            return false;
-        }
-        await PreferenceStore.SetPreferenceAsync("hotkey_modifiers", flags.ToString());
-        await PreferenceStore.SetPreferenceAsync("hotkey_vk", vk.ToString());
-        return true;
+        return HotkeyRegistered;
     }
 
     private async Task ExitAsync()

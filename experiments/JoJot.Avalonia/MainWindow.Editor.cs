@@ -1,13 +1,11 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 using JoJot.Models;
 using JoJot.Resources;
 using JoJot.Services;
@@ -24,10 +22,11 @@ public sealed partial class MainWindow
     private NoteTab? _undoPending;
     private bool _applyingHistory;
     private double _lastSavedTabWidth;
-    private ScrollViewer? _editorScroll;
+    private EditorSurface _editorSurface = null!;
 
     private void InitializeEditor()
     {
+        _editorSurface = new EditorSurface(Editor);
         InitializeSelectionMenu();
         _saveTimer.Tick += async (_, _) =>
         {
@@ -41,8 +40,6 @@ public sealed partial class MainWindow
             if (_active is { } note && UndoManager.Instance.IsCheckpointDue(note.Id))
                 UndoManager.Instance.PushCheckpoint(note.Id, Editor.Text ?? "", Editor.CaretIndex);
         };
-        Editor.TemplateApplied += (_, args) =>
-            _editorScroll = args.NameScope.Find<ScrollViewer>("PART_ScrollViewer");
         Editor.AddHandler(PointerPressedEvent, OnEditorPointerPressed, RoutingStrategies.Tunnel);
         Editor.AddHandler(PointerWheelChangedEvent, OnEditorWheel, RoutingStrategies.Tunnel);
         TabSplitter.DragCompleted += async (_, _) =>
@@ -142,16 +139,13 @@ public sealed partial class MainWindow
         if (_active is not { } note)
             return;
         note.CursorPosition = Editor.CaretIndex;
-        if (GetEditorScroll() is { } scroll)
+        if (_editorSurface.Scroll is { } scroll)
             note.EditorScrollOffset = (int)scroll.Offset.Y;
     }
 
-    private ScrollViewer? GetEditorScroll() =>
-        _editorScroll ??= Editor.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
-
     private void RestoreEditorPosition(NoteTab note)
     {
-        if (ReferenceEquals(_active, note) && GetEditorScroll() is { } scroll)
+        if (ReferenceEquals(_active, note) && _editorSurface.Scroll is { } scroll)
             scroll.Offset = new Vector(0, note.EditorScrollOffset);
     }
 
@@ -213,8 +207,7 @@ public sealed partial class MainWindow
             note.FilePath = null;
             note.HasUnsavedFileChanges = false;
             _fileBaselines.Remove(note);
-            ShowInfoToast(CoreLabel("The original note was missing. Your edits were recovered in a new note.",
-                "Původní poznámka chyběla. Úpravy byly obnoveny v nové poznámce."));
+            ShowInfoToast(Strings.Toast_RecoveredMissingNote);
             UpdateToolbarState();
         }
     }
@@ -284,8 +277,7 @@ public sealed partial class MainWindow
         PinButton.IsEnabled = note is not null;
         var pinned = note?.Pinned == true;
         PinButton.Classes.Set("pinned", pinned);
-        ToolTip.SetTip(PinButton, pinned ? Strings.Tooltip_Unpin : Strings.Tooltip_Pin);
-        AutomationProperties.SetName(PinButton, pinned ? Strings.Ctx_Unpin : Strings.Ctx_Pin);
+        LabelToolbarButton(PinButton, pinned ? AppCommands.Unpin : AppCommands.Pin);
         CloneButton.IsEnabled = note is not null;
         CopyButton.IsEnabled = note is not null && note.Content.Length > 0;
         PasteButton.IsEnabled = note is not null;
@@ -316,9 +308,9 @@ public sealed partial class MainWindow
     private void OnEditorPointerPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
     {
         if (e.ClickCount != 3 || !e.GetCurrentPoint(Editor).Properties.IsLeftButtonPressed ||
-            (e.Source as Visual)?.FindAncestorOfType<ScrollBar>(includeSelf: true) is not null)
+            EditorSurface.IsScrollBarEvent(e.Source))
             return;
-        var presenter = Editor.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault();
+        var presenter = _editorSurface.Presenter;
         var text = Editor.Text ?? "";
         var position = presenter is null ? Editor.CaretIndex
             : presenter.TextLayout.HitTestPoint(e.GetPosition(presenter)).TextPosition;

@@ -81,18 +81,17 @@
       <Border MinHeight="49" Padding="6,8,6,9" VerticalAlignment="Top">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
           <Grid>
-            <Button x:Name="HamburgerButton" Classes="iconButton"
-                    AutomationProperties.Name="Menu">
+            <Button x:Name="HamburgerButton" Classes="iconButton">
               <PathIcon Width="14" Height="14" Data="M2,3 H14 V4 H2 Z M2,7 H14 V8 H2 Z M2,11 H14 V12 H2 Z" />
               <Button.Flyout>
                 <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                  <MenuItem x:Name="RecoveryMenuItem" Header="Recover notes" Click="OnRecoveryMenu" />
-                  <MenuItem x:Name="CleanupMenuItem" Header="Cleanup" Click="OnCleanupMenu" />
+                  <MenuItem x:Name="RecoveryMenuItem" Click="OnRecoveryMenu" />
+                  <MenuItem x:Name="CleanupMenuItem" Click="OnCleanupMenu" />
                   <Separator />
-                  <MenuItem x:Name="OpenFilesMenuItem" Header="Open File(s)…" InputGesture="Ctrl+O" Click="OnOpenFiles" />
-                  <MenuItem x:Name="PreferencesMenuItem" Header="Preferences" Click="OnPreferencesMenu" />
+                  <MenuItem x:Name="OpenFilesMenuItem" Click="OnOpenFiles" />
+                  <MenuItem x:Name="PreferencesMenuItem" Click="OnPreferencesMenu" />
                   <Separator />
-                  <MenuItem x:Name="ExitMenuItem" Header="Exit" Click="OnExitMenu" />
+                  <MenuItem x:Name="ExitMenuItem" Click="OnExitMenu" />
                 </MenuFlyout>
               </Button.Flyout>
             </Button>
@@ -101,7 +100,7 @@
                      Fill="{DynamicResource c-accent}" />
           </Grid>
           <TextBox x:Name="SearchBox" Grid.Column="1" Classes="noteSearch" Height="32"
-                   PlaceholderText="Search notes" AutomationProperties.Name="Search notes" TextChanged="OnSearchChanged" />
+                   TextChanged="OnSearchChanged" />
           <Button x:Name="AddButton" Grid.Column="2" Classes="iconButton addNote"
                   Click="OnAdd" IsEnabled="False">
             <PathIcon Width="12" Height="12" Data="M5,0 H7 V5 H12 V7 H7 V12 H5 V7 H0 V5 H5 Z" />
@@ -109,7 +108,7 @@
         </Grid>
       </Border>
       <ListBox x:Name="NoteList" Grid.Row="1" Classes="noteList"
-               SelectionChanged="OnNoteSelected" AutomationProperties.Name="Notes">
+               SelectionChanged="OnNoteSelected">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="models:NoteTab">
             <StackPanel>
@@ -139,7 +138,7 @@
                                IsVisible="{Binding HasUnsavedFileChanges}" Fill="{DynamicResource c-accent}"
                                AutomationProperties.Name="{Binding SaveTooltip}"
                                ToolTip.Tip="{Binding SaveTooltip}" />
-                      <PathIcon DockPanel.Dock="Left" Width="11" Height="11" IsVisible="{Binding IsFileBacked}" Data="M3,1 H9 L13,5 V15 H3 Z M4,2 V14 H12 V6 H8 V2 Z" Margin="0,0,4,0" Foreground="{DynamicResource c-text-muted}" VerticalAlignment="Center" AutomationProperties.Name="File-backed note" />
+                      <PathIcon DockPanel.Dock="Left" Width="11" Height="11" IsVisible="{Binding IsFileBacked}" Data="M3,1 H9 L13,5 V15 H3 Z M4,2 V14 H12 V6 H8 V2 Z" Margin="0,0,4,0" Foreground="{DynamicResource c-text-muted}" VerticalAlignment="Center" AutomationProperties.Name="{Binding FileNoteLabel}" />
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="TabLabel" Text="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis"
                                    Classes="tabTitle" Classes.placeholder="{Binding IsPlaceholder}" />
@@ -207,16 +206,15 @@
                    AcceptsReturn="True" AcceptsTab="True" IsUndoEnabled="False"
                    IsInactiveSelectionHighlightEnabled="True" ClearSelectionOnLostFocus="False"
                    TextWrapping="Wrap" VerticalContentAlignment="Top"
-                   ScrollViewer.VerticalScrollBarVisibility="Auto" TextChanged="OnEditorChanged"
-                   AutomationProperties.Name="Note editor" />
+                   ScrollViewer.VerticalScrollBarVisibility="Auto" TextChanged="OnEditorChanged" />
           <Border x:Name="ToastHost" IsVisible="False" VerticalAlignment="Bottom" MinHeight="36" ZIndex="10"
                   Background="{DynamicResource c-toast-bg}" Padding="12,0">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
               <TextBlock x:Name="ToastText" TextWrapping="Wrap" VerticalAlignment="Center"
                          Foreground="{DynamicResource c-toast-fg}" />
-              <Button x:Name="UndoToastButton" Grid.Column="1" Classes="toastUndo" Content="Undo" Click="OnUndoToast" />
+              <Button x:Name="UndoToastButton" Grid.Column="1" Classes="toastUndo" Click="OnUndoToast" />
               <Button Grid.Column="2" Classes="iconButton toastClose"
-                      AutomationProperties.Name="Dismiss notification" Click="OnDismissToast">
+                      x:Name="DismissToastButton" Click="OnDismissToast">
                         <PathIcon Width="14" Height="14" Data="M3,2 L8,7 L13,2 L14,3 L9,8 L14,13 L13,14 L8,9 L3,14 L2,13 L7,8 L2,3 Z" />
                       </Button>
             </Grid>
@@ -262,7 +260,7 @@
     </Border>
     <Border x:Name="HelpScrim" IsVisible="False" Background="{DynamicResource c-overlay-bg}" />
     <Border x:Name="PanelHost" IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Stretch" />
-    <TextBlock x:Name="Status" Padding="10,4" Text="Opening notes…" HorizontalAlignment="Right" VerticalAlignment="Top"
+    <TextBlock x:Name="Status" Padding="10,4" HorizontalAlignment="Right" VerticalAlignment="Top"
                Background="{DynamicResource c-sidebar-bg}" Foreground="{DynamicResource c-text-muted}" TextWrapping="Wrap" />
   </Grid>
 </Window>

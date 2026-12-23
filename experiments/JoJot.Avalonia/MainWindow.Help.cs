@@ -12,7 +12,7 @@ public sealed partial class MainWindow
 {
     private void ShowHelp()
     {
-        var body = TogglePanel("help", Strings.Help_Title);
+        var body = TogglePanel("help", Strings.Help_Title)?.Body;
         if (body is null)
             return;
 
@@ -43,19 +43,19 @@ public sealed partial class MainWindow
         }
 
         AddSection(Strings.Help_SectionTabs,
-            ("Ctrl+T", Strings.Help_NewTab), ("Ctrl+W", Strings.Help_DeleteTab),
+            AppCommands.NewTab.HelpEntry, AppCommands.Delete.HelpEntry,
             ("Ctrl+Tab", Strings.Help_NextTab), ("Ctrl+Shift+Tab", Strings.Help_PreviousTab),
-            ("F2", Strings.Help_RenameTab), ("Ctrl+P", Strings.Help_PinUnpin), ("Ctrl+K", Strings.Help_CloneTab));
+            AppCommands.Rename.HelpEntry, AppCommands.Pin.HelpEntry, AppCommands.CloneTab.HelpEntry);
         AddSection(Strings.Help_SectionEditor,
-            ("Ctrl+Z", Strings.Help_Undo), ("Ctrl+Y", Strings.Help_Redo), ("Ctrl+Shift+Z", Strings.Help_RedoAlt),
-            ("Ctrl+C", Strings.Help_Copy), ("Ctrl+V", Strings.Help_Paste), ("Ctrl+X", Strings.Help_Cut),
-            ("Ctrl+A", Strings.Help_SelectAll), ("Ctrl+S", Strings.Help_Save), ("Ctrl+Shift+S", Strings.Help_SaveAs),
-            ("Ctrl+F", Strings.Help_Find));
+            AppCommands.Undo.HelpEntry, AppCommands.Redo.HelpEntry, ("Ctrl+Shift+Z", Strings.Help_RedoAlt),
+            AppCommands.Copy.HelpEntry, AppCommands.Paste.HelpEntry, AppCommands.Cut.HelpEntry,
+            AppCommands.SelectAll.HelpEntry, AppCommands.OpenFiles.HelpEntry,
+            AppCommands.Save.HelpEntry, AppCommands.SaveAs.HelpEntry, AppCommands.Find.HelpEntry);
         AddSection(Strings.Help_SectionView,
             ("Ctrl+=", Strings.Help_FontIncrease), ("Ctrl+-", Strings.Help_FontDecrease),
             ("Ctrl+0", Strings.Help_FontReset), ("Ctrl+Scroll", Strings.Help_Zoom));
         AddSection(Strings.Help_SectionGlobal,
-            (CurrentGlobalShortcut?.Invoke() ?? "Win+Shift+N", Strings.Help_FocusMinimize),
+            (Shortcuts.Current.Label, Strings.Help_FocusMinimize),
             ("Ctrl+Shift+/", Strings.Help_ShowHelp));
     }
 

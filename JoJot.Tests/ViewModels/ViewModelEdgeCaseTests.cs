@@ -153,10 +153,10 @@ public class ViewModelEdgeCaseTests
         vm.Tabs[^1].Id.Should().Be(3);
     }
 
-    // ─── GetCleanupCandidates exact boundary ───────────────────────
+    // ─── GetTabCleanupCandidates exact boundary ───────────────────────
 
     [Fact]
-    public void GetCleanupCandidates_ExactCutoff_NotIncluded()
+    public void GetTabCleanupCandidates_ExactCutoff_NotIncluded()
     {
         var vm = CreateVm();
         var cutoff = new DateTime(2025, 6, 15, 12, 0, 0);
@@ -164,12 +164,12 @@ public class ViewModelEdgeCaseTests
         tab.UpdatedAt = cutoff; // Exactly at cutoff
         vm.Tabs.Add(tab);
 
-        var candidates = vm.GetCleanupCandidates(cutoff, includePinned: false);
+        var candidates = MainWindowViewModel.GetTabCleanupCandidates(vm.Tabs, cutoff, includePinned: false);
         candidates.Should().BeEmpty(); // < not <=
     }
 
     [Fact]
-    public void GetCleanupCandidates_OneSecondBefore_Included()
+    public void GetTabCleanupCandidates_OneSecondBefore_Included()
     {
         var vm = CreateVm();
         var cutoff = new DateTime(2025, 6, 15, 12, 0, 0);
@@ -177,32 +177,8 @@ public class ViewModelEdgeCaseTests
         tab.UpdatedAt = cutoff.AddSeconds(-1);
         vm.Tabs.Add(tab);
 
-        var candidates = vm.GetCleanupCandidates(cutoff, includePinned: false);
+        var candidates = MainWindowViewModel.GetTabCleanupCandidates(vm.Tabs, cutoff, includePinned: false);
         candidates.Should().HaveCount(1);
-    }
-
-    // ─── SaveEditorStateToTab ──────────────────────────────────────
-
-    [Fact]
-    public void SaveEditorState_NullActiveTab_ReturnsFalse()
-    {
-        var vm = CreateVm();
-        vm.ActiveTab = null;
-
-        vm.SaveEditorStateToTab("content", 0, 0).Should().BeFalse();
-    }
-
-    [Fact]
-    public void SaveEditorState_NegativeCursor_Persists()
-    {
-        var vm = CreateVm();
-        var tab = MakeTab(1, content: "hello");
-        vm.Tabs.Add(tab);
-        vm.ActiveTab = tab;
-
-        vm.SaveEditorStateToTab("hello", -5, 0);
-
-        tab.CursorPosition.Should().Be(-5);
     }
 
     // ─── SanitizeFilename ──────────────────────────────────────────

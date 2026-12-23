@@ -50,6 +50,7 @@ public sealed partial class MainWindow : Window
         _benchmark = ExperimentApp.Benchmark;
         _viewModel = new MainWindowViewModel(SessionStore.CanonicalDesktop(desktopGuid));
         InitializeComponent();
+        Status.Text = Strings.Status_Opening;
         StartupTrace.Mark("xaml-ready");
         WindowResizeHitTest.Attach(this);
         WindowChromeTheme.Attach(this);

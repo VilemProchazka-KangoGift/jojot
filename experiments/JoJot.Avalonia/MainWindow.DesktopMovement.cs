@@ -38,8 +38,7 @@ public sealed partial class MainWindow
         try { await Ready; }
         catch { return; } // Startup reports its own error.
         if (PlacementUnverified && !_closing)
-            ShowInfoToast(CoreLabel("Could not place this window on its desktop. Notes remain in their original session.",
-                "Okno se nepodařilo umístit na správnou plochu. Poznámky zůstávají v původní relaci."));
+            ShowInfoToast(Strings.Move_PlacementFailed);
     }
 
     private Func<string, Task>? _desktopMoveTargetChanged;
@@ -167,7 +166,7 @@ public sealed partial class MainWindow
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         buttons.Children.Add(action);
         buttons.Children.Add(back);
-        var later = new Button { Content = CoreLabel("Review later", "Zkontrolovat později"), IsVisible = false };
+        var later = new Button { Content = Strings.Move_ReviewLater, IsVisible = false };
         buttons.Children.Add(later);
         var body = new StackPanel { Margin = new Thickness(18), Spacing = 12 };
         var targetText = new TextBlock { Text = string.Format(Strings.Drag_MovedTo, targetLabel) };
@@ -308,9 +307,8 @@ public sealed partial class MainWindow
                 if (migrated)
                 {
                     action.Content = Strings.Drag_Retry;
-                    back.Content = CoreLabel("Close window", "Zavřít okno");
-                    hint.Text = CoreLabel("Notes were moved. Retry loading them or close this window and reopen JoJot.",
-                        "Poznámky byly přesunuty. Zkuste je načíst znovu nebo zavřete okno a znovu otevřete JoJot.");
+                    back.Content = Strings.Common_CloseWindow;
+                    hint.Text = Strings.Move_RetryLoading;
                 }
                 else hint.Text = ex.Message;
                 ReportError(ex);

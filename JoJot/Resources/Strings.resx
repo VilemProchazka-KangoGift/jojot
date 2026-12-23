@@ -256,4 +256,50 @@ Feel free to delete this tab once you're ready.</value></data>
   <data name="Language_RestartTitle" xml:space="preserve"><value>Restart required</value></data>
   <data name="Language_RestartMessage" xml:space="preserve"><value>JoJot needs to restart to apply the new language.</value></data>
   <data name="Language_RestartButton" xml:space="preserve"><value>Restart</value></data>
+
+  <!-- Avalonia controls and messages -->
+  <data name="Accessibility_Editor" xml:space="preserve"><value>Note editor</value></data>
+  <data name="Accessibility_Notes" xml:space="preserve"><value>Notes</value></data>
+  <data name="Cleanup_MatchingTabs" xml:space="preserve"><value>Matching tabs</value></data>
+  <data name="Cleanup_PreviewCount" xml:space="preserve"><value>Showing {0} of {1} matching tabs.</value></data>
+  <data name="Common_CloseWindow" xml:space="preserve"><value>Close window</value></data>
+  <data name="Ctx_Copy" xml:space="preserve"><value>Copy</value></data>
+  <data name="Ctx_ReopenEncoding" xml:space="preserve"><value>Reopen with encoding</value></data>
+  <data name="File_SaveBeforeChangingEncoding" xml:space="preserve"><value>Save or revert unsaved edits before changing encoding.</value></data>
+  <data name="File_SaveConflict" xml:space="preserve"><value>The file changed or its original version is unknown. Use Save As (Ctrl+Shift+S) to choose where to save.</value></data>
+  <data name="File_UsesUnicode" xml:space="preserve"><value>This file uses Unicode.</value></data>
+  <data name="Find_Clear" xml:space="preserve"><value>Clear text</value></data>
+  <data name="Find_Close" xml:space="preserve"><value>Close find</value></data>
+  <data name="Find_MatchCase" xml:space="preserve"><value>Match case</value></data>
+  <data name="Find_Next" xml:space="preserve"><value>Next match</value></data>
+  <data name="Find_Previous" xml:space="preserve"><value>Previous match</value></data>
+  <data name="Find_ReplacementTooLong" xml:space="preserve"><value>Replacement would exceed 16,777,216 characters. Try a shorter replacement.</value></data>
+  <data name="Find_WholeWord" xml:space="preserve"><value>Whole word</value></data>
+  <data name="Menu_OpenFiles" xml:space="preserve"><value>Open File(s)…</value></data>
+  <data name="Move_ClearPending" xml:space="preserve"><value>Clear pending move</value></data>
+  <data name="Move_ConfirmClear" xml:space="preserve"><value>Clear this pending move record after reviewing the notes above? All notes and sessions will stay where they are.</value></data>
+  <data name="Move_Destination" xml:space="preserve"><value>Destination desktop</value></data>
+  <data name="Move_Interrupted" xml:space="preserve"><value>Interrupted desktop move</value></data>
+  <data name="Move_MissingDestination" xml:space="preserve"><value>Destination was not recorded.</value></data>
+  <data name="Move_OpenDesktop" xml:space="preserve"><value>Open desktop</value></data>
+  <data name="Move_PlacementFailed" xml:space="preserve"><value>Could not place this window on its desktop. Notes remain in their original session.</value></data>
+  <data name="Move_PreviewHint" xml:space="preserve"><value>These previews show where notes are currently stored.</value></data>
+  <data name="Move_RetryLoading" xml:space="preserve"><value>Notes were moved. Retry loading them or close this window and reopen JoJot.</value></data>
+  <data name="Move_ReviewLater" xml:space="preserve"><value>Review later</value></data>
+  <data name="Move_Source" xml:space="preserve"><value>Source desktop</value></data>
+  <data name="Notes_Count_Few" xml:space="preserve"><value>{0} notes</value></data>
+  <data name="Notes_Count_One" xml:space="preserve"><value>{0} note</value></data>
+  <data name="Notes_Count_Other" xml:space="preserve"><value>{0} notes</value></data>
+  <data name="Notes_FilteredCount" xml:space="preserve"><value>{0} of {1} notes</value></data>
+  <data name="Pref_LastNote" xml:space="preserve"><value>Last note</value></data>
+  <data name="Pref_NewNote" xml:space="preserve"><value>New note</value></data>
+  <data name="Pref_SectionStartup" xml:space="preserve"><value>STARTUP</value></data>
+  <data name="Recovery_ConfirmDelete" xml:space="preserve"><value>Permanently delete this session and all its notes, including pins?</value></data>
+  <data name="Recovery_OpenSavedSession" xml:space="preserve"><value>Open saved session</value></data>
+  <data name="Recovery_ReviewMove" xml:space="preserve"><value>Review the interrupted move before recovering this session.</value></data>
+  <data name="Toast_CannotRenameFile" xml:space="preserve"><value>Cannot rename opened files.</value></data>
+  <data name="Toast_RecoveredMissingNote" xml:space="preserve"><value>The original note was missing. Your edits were recovered in a new note.</value></data>
+  <data name="Accessibility_DismissNotification" xml:space="preserve"><value>Dismiss notification</value></data>
+  <data name="Accessibility_FileBackedNote" xml:space="preserve"><value>File-backed note</value></data>
+  <data name="Status_Opening" xml:space="preserve"><value>Opening notes…</value></data>
 </root>

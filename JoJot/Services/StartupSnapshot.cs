@@ -68,9 +68,15 @@ public static class StartupSnapshot
     }
 
     /// <summary>Records a preference change and rewrites the snapshot asynchronously.</summary>
-    public static void UpdatePreference(string key, string value)
+    public static void UpdatePreference(string key, string value) => UpdatePreferences((key, value));
+
+    internal static void UpdatePreferences(params ReadOnlySpan<(string Key, string Value)> changes)
     {
-        lock (_lock) _data.Preferences[key] = value;
+        lock (_lock)
+        {
+            foreach (var (key, value) in changes)
+                _data.Preferences[key] = value;
+        }
         SaveInBackground();
     }
 

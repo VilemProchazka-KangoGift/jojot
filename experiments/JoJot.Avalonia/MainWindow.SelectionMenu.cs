@@ -1,7 +1,5 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Presenters;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -15,8 +13,7 @@ public sealed partial class MainWindow
         // Find also sets the selection. Only a completed editor gesture can open the menu.
         Editor.AddHandler(PointerReleasedEvent, (_, e) =>
         {
-            if (e.InitialPressMouseButton == MouseButton.Left && e.Source is Visual source &&
-                source.FindAncestorOfType<ScrollBar>(includeSelf: true) is null)
+            if (e.InitialPressMouseButton == MouseButton.Left && e.Source is Visual && !EditorSurface.IsScrollBarEvent(e.Source))
                 ShowSelectionMenu();
         }, RoutingStrategies.Bubble, handledEventsToo: true);
         Editor.AddHandler(KeyDownEvent, (_, e) =>
@@ -47,18 +44,17 @@ public sealed partial class MainWindow
 
     private void ShowSelectionMenu()
     {
-        if (!Editor.IsFocused || !Editor.IsEffectivelyEnabled || Editor.SelectionStart == Editor.SelectionEnd ||
+        var (start, length) = _editorSurface.Selection;
+        if (!Editor.IsFocused || !Editor.IsEffectivelyEnabled || length == 0 ||
             FindHost.IsVisible || PanelHost.IsVisible || Editor.ContextMenu?.IsOpen == true ||
-            Editor.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault() is not { } presenter ||
-            presenter.TranslatePoint(default, SelectionLayer) is not { } origin ||
+            _editorSurface.LayoutRelativeTo(SelectionLayer) is not { } geometry ||
             Editor.TranslatePoint(default, SelectionLayer) is not { } editorOrigin)
             return;
 
         // Measure only the two endpoints, even when selecting a large note.
-        var start = Math.Min(Editor.SelectionStart, Editor.SelectionEnd);
-        var end = Math.Max(Editor.SelectionStart, Editor.SelectionEnd);
-        var first = presenter.TextLayout.HitTestTextPosition(start);
-        var last = presenter.TextLayout.HitTestTextPosition(end - 1);
+        var (layout, origin) = geometry;
+        var first = layout.HitTestTextPosition(start);
+        var last = layout.HitTestTextPosition(start + length - 1);
         var viewport = new Rect(editorOrigin, Editor.Bounds.Size);
         if (origin.Y + first.Top >= viewport.Bottom || origin.Y + last.Bottom <= viewport.Top)
             return;

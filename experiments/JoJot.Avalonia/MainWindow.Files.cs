@@ -160,7 +160,7 @@ public sealed partial class MainWindow
         {
             var selected = await ShowFilePickerAsync(() => StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = OpenFilesLabel,
+                Title = Strings.Menu_OpenFiles,
                 AllowMultiple = true,
                 FileTypeFilter = [FilePickerFileTypes.All],
             }));
@@ -258,9 +258,7 @@ public sealed partial class MainWindow
                 catch (TextNoteFiles.SaveConflictException)
                 {
                     SetFileBaseline(note, existing, null, _fileBaselines.TryGetValue(note, out var old) ? old.Encoding : null);
-                    ShowInfoToast(CoreLabel(
-                        "The file changed or its original version is unknown. Use Save As (Ctrl+Shift+S) to choose where to save.",
-                        "Soubor se změnil nebo původní verze není známá. Vyberte umístění pomocí Uložit jako (Ctrl+Shift+S)."));
+                    ShowInfoToast(Strings.File_SaveConflict);
                 }
                 return;
             }
@@ -316,14 +314,13 @@ public sealed partial class MainWindow
         var (current, corrected) = await Task.Run(() => TextNoteFiles.ReadLegacyCorrectionAsync(path, limit, preferred, encoding, version));
         if (corrected is null)
         {
-            ShowInfoToast(CoreLabel("This file uses Unicode.", "Tento soubor používá Unicode."));
+            ShowInfoToast(Strings.File_UsesUnicode);
             return;
         }
         CaptureEditorText();
         if (note.Content != original || original != current.Content || note.FilePath != path)
         {
-            ShowInfoToast(CoreLabel("Save or revert unsaved edits before changing encoding.",
-                "Před změnou kódování uložte nebo vraťte neuložené úpravy."));
+            ShowInfoToast(Strings.File_SaveBeforeChangingEncoding);
             return;
         }
 

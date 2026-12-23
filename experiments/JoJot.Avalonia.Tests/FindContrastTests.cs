@@ -23,12 +23,11 @@ public sealed class FindContrastTests
     [InlineData(false, false)]
     public async Task HotkeyRecordButtonRemainsLegible(bool dark, bool available)
     {
-        var previousRecord = MainWindow.RecordGlobalShortcutAsync;
-        var previousShortcut = MainWindow.CurrentGlobalShortcut;
+        var previous = MainWindow.Shortcuts;
         try
         {
-            MainWindow.RecordGlobalShortcutAsync = available ? (_, _) => Task.FromResult(true) : null;
-            MainWindow.CurrentGlobalShortcut = () => "Ctrl + Shift + +";
+            MainWindow.Shortcuts = new HotkeySession(() => new ShortcutKeys("Ctrl", "Shift", "+"),
+                available ? (_, _) => Task.FromResult(true) : null);
             await using var fixture = new MainWindowTests.WindowFixture();
             var window = fixture.Open();
             await window.Ready;
@@ -67,8 +66,7 @@ public sealed class FindContrastTests
         }
         finally
         {
-            MainWindow.RecordGlobalShortcutAsync = previousRecord;
-            MainWindow.CurrentGlobalShortcut = previousShortcut;
+            MainWindow.Shortcuts = previous;
         }
     }
 

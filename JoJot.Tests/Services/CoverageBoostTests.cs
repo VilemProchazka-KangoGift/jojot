@@ -870,21 +870,6 @@ public class ViewModelCoverageBoostTests
     }
 
     [Fact]
-    public void CloseAllSidePanels_ClosesPreferencesCleanupRecovery()
-    {
-        var vm = CreateVm();
-        vm.IsPreferencesOpen = true;
-        vm.IsCleanupOpen = true;
-        vm.IsRecoveryOpen = true;
-
-        vm.CloseAllSidePanels();
-
-        vm.IsPreferencesOpen.Should().BeFalse();
-        vm.IsCleanupOpen.Should().BeFalse();
-        vm.IsRecoveryOpen.Should().BeFalse();
-    }
-
-    [Fact]
     public void DesktopGuid_SetAndGet()
     {
         var vm = CreateVm();
@@ -903,16 +888,6 @@ public class ViewModelCoverageBoostTests
 
         vm.DesktopGuid = "changed";
         raised.Should().Contain(nameof(MainWindowViewModel.DesktopGuid));
-    }
-
-    [Fact]
-    public void GetCleanupCandidates_NullCutoff_ReturnsEmpty()
-    {
-        var vm = CreateVm();
-        vm.Tabs.Add(MakeTab(1));
-        // GetCleanupCandidates expects a non-null cutoff; passing DateTime.MinValue means no tabs before it
-        var candidates = vm.GetCleanupCandidates(DateTime.MinValue, false);
-        candidates.Should().BeEmpty();
     }
 
     [Fact]

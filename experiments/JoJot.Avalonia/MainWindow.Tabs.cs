@@ -87,9 +87,8 @@ public sealed partial class MainWindow
     {
         var visible = NoteList.ItemCount;
         var count = visible == _notes.Count
-            ? CoreLabel(visible == 1 ? "1 note" : $"{visible} notes",
-                $"{visible} {PanelLanguage.Plural("poznámka", "poznámky", "poznámek", visible)}")
-            : CoreLabel($"{visible} of {_notes.Count} notes", $"{visible} z {_notes.Count} poznámek");
+            ? string.Format(PanelLanguage.Plural(Strings.Notes_Count_One, Strings.Notes_Count_Few, Strings.Notes_Count_Other, visible), visible)
+            : string.Format(Strings.Notes_FilteredCount, visible, _notes.Count);
         global::Avalonia.Automation.AutomationProperties.SetHelpText(NoteList, count);
     }
 
@@ -273,7 +272,7 @@ public sealed partial class MainWindow
             return;
         if (note.IsFileBacked)
         {
-            ShowInfoToast(CoreLabel("Cannot rename opened files.", "Otevřené soubory nelze přejmenovat."));
+            ShowInfoToast(Strings.Toast_CannotRenameFile);
             return;
         }
         FinishRename(save: false);
@@ -493,23 +492,24 @@ public sealed partial class MainWindow
     internal ContextMenu BuildTabContextMenu(NoteTab note)
     {
         var menu = new ContextMenu();
-        menu.Items.Add(ContextCommand(Strings.Ctx_Rename, "F2", "RenameGlyph", () => BeginRename(note)));
-        menu.Items.Add(ContextCommand(note.Pinned ? Strings.Ctx_Unpin : Strings.Ctx_Pin, "Ctrl+P", note.Pinned ? "UnpinGlyph" : "PinGlyph", () => TogglePinAsync(note)));
+        menu.Items.Add(ContextCommand(AppCommands.Rename, () => BeginRename(note)));
+        menu.Items.Add(ContextCommand(note.Pinned ? AppCommands.Unpin : AppCommands.Pin, () => TogglePinAsync(note)));
         if (note.Pinned)
-            menu.Items.Add(ContextCommand(Strings.Ctx_UnpinOthers, null, "UnpinGlyph", () => UnpinOthersAsync(note), _viewModel.CanUnpinOthers(note)));
-        menu.Items.Add(ContextCommand(Strings.Ctx_Clone, "Ctrl+K", "CloneGlyph", () => CloneNoteAsync(note)));
-        menu.Items.Add(ContextCommand(Strings.Ctx_Save, "Ctrl+S", "SaveGlyph", () => SaveNoteAsync(note, false)));
-        menu.Items.Add(ContextCommand(Strings.Ctx_SaveAs, "Ctrl+Shift+S", "SaveAsGlyph", () => SaveNoteAsync(note, true)));
+            menu.Items.Add(ContextCommand(AppCommands.UnpinOthers, () => UnpinOthersAsync(note), _viewModel.CanUnpinOthers(note)));
+        menu.Items.Add(ContextCommand(AppCommands.CloneTab, () => CloneNoteAsync(note)));
+        menu.Items.Add(ContextCommand(AppCommands.Save, () => SaveNoteAsync(note, false)));
+        menu.Items.Add(ContextCommand(AppCommands.SaveAs, () => SaveNoteAsync(note, true)));
         if (note.IsFileBacked && _fileBaselines.TryGetValue(note, out var baseline) &&
             baseline.Encoding is { CodePage: 1250 or 1252 })
         {
-            var reopen = new MenuItem { Header = CoreLabel("Reopen with encoding", "Znovu otevřít s kódováním"), Icon = MenuIcon("EncodingGlyph") };
-            reopen.Items.Add(ContextCommand("Windows-1250", null, null, () => ReopenWithLegacyEncodingAsync(note, 1250)));
-            reopen.Items.Add(ContextCommand("Windows-1252", null, null, () => ReopenWithLegacyEncodingAsync(note, 1252)));
+            var reopen = new MenuItem();
+            ConfigureMenuItem(reopen, new(Strings.Ctx_ReopenEncoding, Glyph: "EncodingGlyph"));
+            reopen.Items.Add(ContextCommand(new("Windows-1250"), () => ReopenWithLegacyEncodingAsync(note, 1250)));
+            reopen.Items.Add(ContextCommand(new("Windows-1252"), () => ReopenWithLegacyEncodingAsync(note, 1252)));
             menu.Items.Add(reopen);
         }
         menu.Items.Add(new Separator());
-        menu.Items.Add(ContextCommand(Strings.Ctx_Delete, "Ctrl+W", "DeleteGlyph", () => DeleteNoteWithUndoAsync(note)));
+        menu.Items.Add(ContextCommand(AppCommands.Delete, () => DeleteNoteWithUndoAsync(note)));
         menu.Items.Add(CreateDeleteBelowItem(note));
         return menu;
     }
@@ -518,7 +518,7 @@ public sealed partial class MainWindow
     {
         // Never expand a destructive selection if the search changes with the menu open.
         var below = VisibleNotesBelow(note);
-        return ContextCommand(Strings.Ctx_DeleteAllBelow, null, "DeleteBelowGlyph",
+        return ContextCommand(AppCommands.DeleteBelow,
             () => DeleteNotesWithUndoAsync(below.Intersect(VisibleNotesBelow(note))), below.Length > 0);
     }
 

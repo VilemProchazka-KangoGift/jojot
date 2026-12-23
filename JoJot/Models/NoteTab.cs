@@ -370,6 +370,7 @@ public sealed class NoteTab : ObservableObject
     public string UnpinTooltip => Strings.Tooltip_UnpinShort;
     public string DeleteTooltip => Strings.Tooltip_Delete;
     public string SaveTooltip => Strings.Tooltip_Save;
+    public string FileNoteLabel => Strings.Accessibility_FileBackedNote;
 
     internal void RefreshLocalizedLabels()
     {
@@ -383,6 +384,7 @@ public sealed class NoteTab : ObservableObject
         OnPropertyChanged(nameof(UnpinTooltip));
         OnPropertyChanged(nameof(DeleteTooltip));
         OnPropertyChanged(nameof(SaveTooltip));
+        OnPropertyChanged(nameof(FileNoteLabel));
     }
 
     public string CreatedTooltipText => CreatedTooltip(CreatedAt);

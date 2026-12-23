@@ -708,6 +708,182 @@ namespace JoJot.Resources {
             get { return ResourceManager.GetString("Tooltip_UnpinShort", resourceCulture)!; }
         }
 
+        public static string Accessibility_DismissNotification {
+            get { return ResourceManager.GetString("Accessibility_DismissNotification", resourceCulture)!; }
+        }
+
+        public static string Accessibility_FileBackedNote {
+            get { return ResourceManager.GetString("Accessibility_FileBackedNote", resourceCulture)!; }
+        }
+
+        public static string Status_Opening {
+            get { return ResourceManager.GetString("Status_Opening", resourceCulture)!; }
+        }
+
+        public static string Accessibility_Editor {
+            get { return ResourceManager.GetString("Accessibility_Editor", resourceCulture)!; }
+        }
+
+        public static string Accessibility_Notes {
+            get { return ResourceManager.GetString("Accessibility_Notes", resourceCulture)!; }
+        }
+
+        public static string Cleanup_MatchingTabs {
+            get { return ResourceManager.GetString("Cleanup_MatchingTabs", resourceCulture)!; }
+        }
+
+        public static string Cleanup_PreviewCount {
+            get { return ResourceManager.GetString("Cleanup_PreviewCount", resourceCulture)!; }
+        }
+
+        public static string Common_CloseWindow {
+            get { return ResourceManager.GetString("Common_CloseWindow", resourceCulture)!; }
+        }
+
+        public static string Ctx_Copy {
+            get { return ResourceManager.GetString("Ctx_Copy", resourceCulture)!; }
+        }
+
+        public static string Ctx_ReopenEncoding {
+            get { return ResourceManager.GetString("Ctx_ReopenEncoding", resourceCulture)!; }
+        }
+
+        public static string File_SaveBeforeChangingEncoding {
+            get { return ResourceManager.GetString("File_SaveBeforeChangingEncoding", resourceCulture)!; }
+        }
+
+        public static string File_SaveConflict {
+            get { return ResourceManager.GetString("File_SaveConflict", resourceCulture)!; }
+        }
+
+        public static string File_UsesUnicode {
+            get { return ResourceManager.GetString("File_UsesUnicode", resourceCulture)!; }
+        }
+
+        public static string Find_Clear {
+            get { return ResourceManager.GetString("Find_Clear", resourceCulture)!; }
+        }
+
+        public static string Find_Close {
+            get { return ResourceManager.GetString("Find_Close", resourceCulture)!; }
+        }
+
+        public static string Find_MatchCase {
+            get { return ResourceManager.GetString("Find_MatchCase", resourceCulture)!; }
+        }
+
+        public static string Find_Next {
+            get { return ResourceManager.GetString("Find_Next", resourceCulture)!; }
+        }
+
+        public static string Find_Previous {
+            get { return ResourceManager.GetString("Find_Previous", resourceCulture)!; }
+        }
+
+        public static string Find_ReplacementTooLong {
+            get { return ResourceManager.GetString("Find_ReplacementTooLong", resourceCulture)!; }
+        }
+
+        public static string Find_WholeWord {
+            get { return ResourceManager.GetString("Find_WholeWord", resourceCulture)!; }
+        }
+
+        public static string Menu_OpenFiles {
+            get { return ResourceManager.GetString("Menu_OpenFiles", resourceCulture)!; }
+        }
+
+        public static string Move_ClearPending {
+            get { return ResourceManager.GetString("Move_ClearPending", resourceCulture)!; }
+        }
+
+        public static string Move_ConfirmClear {
+            get { return ResourceManager.GetString("Move_ConfirmClear", resourceCulture)!; }
+        }
+
+        public static string Move_Destination {
+            get { return ResourceManager.GetString("Move_Destination", resourceCulture)!; }
+        }
+
+        public static string Move_Interrupted {
+            get { return ResourceManager.GetString("Move_Interrupted", resourceCulture)!; }
+        }
+
+        public static string Move_MissingDestination {
+            get { return ResourceManager.GetString("Move_MissingDestination", resourceCulture)!; }
+        }
+
+        public static string Move_OpenDesktop {
+            get { return ResourceManager.GetString("Move_OpenDesktop", resourceCulture)!; }
+        }
+
+        public static string Move_PlacementFailed {
+            get { return ResourceManager.GetString("Move_PlacementFailed", resourceCulture)!; }
+        }
+
+        public static string Move_PreviewHint {
+            get { return ResourceManager.GetString("Move_PreviewHint", resourceCulture)!; }
+        }
+
+        public static string Move_RetryLoading {
+            get { return ResourceManager.GetString("Move_RetryLoading", resourceCulture)!; }
+        }
+
+        public static string Move_ReviewLater {
+            get { return ResourceManager.GetString("Move_ReviewLater", resourceCulture)!; }
+        }
+
+        public static string Move_Source {
+            get { return ResourceManager.GetString("Move_Source", resourceCulture)!; }
+        }
+
+        public static string Notes_Count_Few {
+            get { return ResourceManager.GetString("Notes_Count_Few", resourceCulture)!; }
+        }
+
+        public static string Notes_Count_One {
+            get { return ResourceManager.GetString("Notes_Count_One", resourceCulture)!; }
+        }
+
+        public static string Notes_Count_Other {
+            get { return ResourceManager.GetString("Notes_Count_Other", resourceCulture)!; }
+        }
+
+        public static string Notes_FilteredCount {
+            get { return ResourceManager.GetString("Notes_FilteredCount", resourceCulture)!; }
+        }
+
+        public static string Pref_LastNote {
+            get { return ResourceManager.GetString("Pref_LastNote", resourceCulture)!; }
+        }
+
+        public static string Pref_NewNote {
+            get { return ResourceManager.GetString("Pref_NewNote", resourceCulture)!; }
+        }
+
+        public static string Pref_SectionStartup {
+            get { return ResourceManager.GetString("Pref_SectionStartup", resourceCulture)!; }
+        }
+
+        public static string Recovery_ConfirmDelete {
+            get { return ResourceManager.GetString("Recovery_ConfirmDelete", resourceCulture)!; }
+        }
+
+        public static string Recovery_OpenSavedSession {
+            get { return ResourceManager.GetString("Recovery_OpenSavedSession", resourceCulture)!; }
+        }
+
+        public static string Recovery_ReviewMove {
+            get { return ResourceManager.GetString("Recovery_ReviewMove", resourceCulture)!; }
+        }
+
+        public static string Toast_CannotRenameFile {
+            get { return ResourceManager.GetString("Toast_CannotRenameFile", resourceCulture)!; }
+        }
+
+        public static string Toast_RecoveredMissingNote {
+            get { return ResourceManager.GetString("Toast_RecoveredMissingNote", resourceCulture)!; }
+        }
+
         public static string Welcome_Content {
             get { return ResourceManager.GetString("Welcome_Content", resourceCulture)!; }
         }

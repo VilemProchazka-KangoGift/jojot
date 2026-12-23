@@ -1,4 +1,6 @@
 
+using System.Globalization;
+
 namespace JoJot.Services;
 
 /// <summary>
@@ -90,6 +92,43 @@ public static class PreferenceStore
     public static Task SetPreferenceAsync(string key, string value) =>
         DatabaseCore.RunOnDbThreadAsync(() => SetPreferenceCoreAsync(key, value));
 
+    internal const string ShortcutModifiers = "hotkey_modifiers";
+    internal const string ShortcutKey = "hotkey_vk";
+
+    internal static Task SetGlobalShortcutAsync(uint modifiers, uint key) =>
+        DatabaseCore.RunOnDbThreadAsync(() => SetGlobalShortcutCoreAsync(
+            modifiers.ToString(CultureInfo.InvariantCulture), key.ToString(CultureInfo.InvariantCulture)));
+
+    private static async Task SetGlobalShortcutCoreAsync(string modifiers, string key)
+    {
+        await DatabaseCore.AcquireWriteLockAsync().ConfigureAwait(false);
+        try
+        {
+            // A single SQLite statement commits both rows or neither. Publish only after success.
+            await using var cmd = DatabaseCore.CreateCommand("""
+                INSERT INTO preferences (key, value) VALUES (@modifiersKey, @modifiers), (@vkKey, @vk)
+                ON CONFLICT(key) DO UPDATE SET value=excluded.value;
+                """, ("@modifiersKey", ShortcutModifiers), ("@modifiers", modifiers), ("@vkKey", ShortcutKey), ("@vk", key));
+            await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            Publish((ShortcutModifiers, modifiers), (ShortcutKey, key));
+        }
+        finally
+        {
+            DatabaseCore.ReleaseWriteLock();
+        }
+    }
+
+    private static void Publish(params ReadOnlySpan<(string Key, string Value)> changes)
+    {
+        lock (_cacheLock)
+        {
+            if (_cache is not null)
+                foreach (var (key, value) in changes)
+                    _cache[key] = value;
+        }
+        StartupSnapshot.UpdatePreferences(changes);
+    }
+
     private static async Task SetPreferenceCoreAsync(string key, string value)
     {
         await DatabaseCore.AcquireWriteLockAsync().ConfigureAwait(false);
@@ -100,12 +139,7 @@ public static class PreferenceStore
                 ("@key", key), ("@value", value));
             await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
             if (key.StartsWith("file_version_", StringComparison.Ordinal)) return;
-            lock (_cacheLock)
-            {
-                if (_cache is not null)
-                    _cache[key] = value;
-            }
-            StartupSnapshot.UpdatePreference(key, value);
+            Publish((key, value));
         }
         catch (Exception ex)
         {

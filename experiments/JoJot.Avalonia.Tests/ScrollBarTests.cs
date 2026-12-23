@@ -100,7 +100,16 @@ public sealed class ScrollBarTests
         window.UpdateLayout();
         var bar = Vertical(preview!);
         Assert.Equal(6, panel.Bounds.Width - bar.TranslatePoint(new Point(bar.Bounds.Width, 0), panel)!.Value.X);
-        Drag(preview!);
+        var shell = Assert.IsType<SidePanel>(panel.Child);
+        Assert.Same(preview, shell.Scroller);
+        Assert.Same(shell.Body, preview!.Content);
+        var fields = panel.GetVisualDescendants().OfType<TextBox>().Where(t => t.Classes.Contains("cleanupNumber")).ToArray();
+        Assert.Equal(2, fields.Length);
+        var positions = fields.Select(t => t.TranslatePoint(default, panel)).ToArray();
+        Drag(preview);
+        Assert.Equal(positions, fields.Select(t => t.TranslatePoint(default, panel)));
+        Assert.True(positions[0]!.Value.Y < preview.TranslatePoint(default, panel)!.Value.Y);
+        Assert.True(positions[1]!.Value.Y > preview.TranslatePoint(new Point(0, preview.Bounds.Height), panel)!.Value.Y);
 
         void Drag(ScrollViewer viewer)
         {

@@ -1,0 +1,257 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style Selector="Button.iconButton">
+    <Setter Property="Width" Value="30" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource c-toolbar-icon}" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <ContentPresenter Name="PART_ContentPresenter" Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}"
+                          BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                          CornerRadius="{TemplateBinding CornerRadius}" Content="{TemplateBinding Content}"
+                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.iconButton:pointerover">
+    <Setter Property="Background" Value="{DynamicResource c-hover-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-toolbar-icon-hover}" />
+  </Style>
+  <Style Selector="Button.iconButton:pressed, Button.iconButton.active">
+    <Setter Property="Background" Value="{DynamicResource c-selected-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
+  </Style>
+  <Style Selector="Button.iconButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-hover-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-toolbar-icon-hover}" />
+  </Style>
+  <Style Selector="Button.iconButton:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                   Button.iconButton.active /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-selected-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
+  </Style>
+  <Style Selector="Button.iconButton:disabled">
+    <Setter Property="Opacity" Value="0.35" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.iconButton.selectionAction">
+    <Setter Property="Width" Value="NaN" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
+  </Style>
+  <Style Selector="Button.selectionAction > StackPanel">
+    <Setter Property="Margin" Value="7,0" />
+  </Style>
+  <Style Selector="Button.selectionAction:pointerover:not(:pressed) /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-selection-hover}" />
+  </Style>
+  <Style Selector="Button.addNote">
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Background" Value="{DynamicResource c-accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
+    <Setter Property="FontFamily" Value="Segoe UI" />
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.addNote:pointerover">
+    <Setter Property="Background" Value="{DynamicResource c-accent-hover}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
+  </Style>
+  <Style Selector="Button.addNote:pressed">
+    <Setter Property="Background" Value="{DynamicResource c-accent-pressed}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
+  </Style>
+  <Style Selector="Button.addNote:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                   Button.panelAccent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-accent-hover}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
+  </Style>
+  <Style Selector="Button.addNote:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                   Button.panelAccent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-accent-pressed}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
+  </Style>
+  <Style Selector="Button.toolbarDelete:pointerover, Button.closeAction:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource c-danger}" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Border.toolbarSeparator">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Margin" Value="4,4" />
+    <Setter Property="Background" Value="{DynamicResource c-border}" />
+  </Style>
+  <Style Selector="Button.rowAction">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+  </Style>
+  <!-- Tab actions share the row highlight instead of painting a second hover surface. -->
+  <Style Selector="Button.rowAction:pointerover">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.rowAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.closeAction">
+    <Setter Property="HorizontalContentAlignment" Value="Right" />
+  </Style>
+  <Style Selector="Button.hiddenAction, Button.closeAction">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="ListBoxItem:pointerover Button.unpinnedAction, ListBoxItem:selected Button.unpinnedAction,
+                   ListBoxItem:pointerover Button.closeAction">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Button.toastUndo">
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource c-accent}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <TextBlock Text="{TemplateBinding Content}" TextDecorations="Underline" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.toastClose">
+    <Setter Property="Foreground" Value="{DynamicResource c-toast-fg}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.panelButton, CheckBox.findOption">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <ContentPresenter Name="PART_ContentPresenter" Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}"
+                          BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                          CornerRadius="{TemplateBinding CornerRadius}" Content="{TemplateBinding Content}"
+                          ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.panelButton:not(.panelDanger):not(.panelAccent):not(.active):pointerover,
+                   CheckBox.findOption:pointerover">
+    <Setter Property="Background" Value="{DynamicResource c-hover-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-toolbar-icon-hover}" />
+  </Style>
+  <Style Selector="Button.panelButton:not(.panelDanger):not(.panelAccent):not(.active):pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-hover-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-toolbar-icon-hover}" />
+  </Style>
+  <Style Selector="Button.panelButton:not(.panelDanger):not(.panelAccent):not(.active):pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-selected-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
+  </Style>
+  <Style Selector="CheckBox.findOption:checked, Button.segment.active">
+    <Setter Property="Background" Value="{DynamicResource c-accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
+  </Style>
+  <Style Selector="Button.panelButton:disabled">
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+  <Style Selector="Button.panelAccent">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="{DynamicResource c-accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
+  </Style>
+  <Style Selector="Button.panelDanger">
+    <Setter Property="BorderBrush" Value="{DynamicResource c-danger-border}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-danger-text}" />
+    <Setter Property="Padding" Value="11,6" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="ContentTemplate">
+      <DataTemplate x:DataType="x:String">
+        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+          <Path Width="16" Height="16" VerticalAlignment="Center"
+                Data="M2,4 H14 M6,4 V2 H10 V4 M3.5,4 L4.5,14 H11.5 L12.5,4 M7,7 V11 M9,7 V11"
+                Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.35"
+                StrokeLineCap="Round" StrokeJoin="Round" />
+          <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+        </StackPanel>
+      </DataTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.panelDanger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-danger-hover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-danger-border}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-danger-text}" />
+  </Style>
+  <Style Selector="Button.panelDanger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-danger-pressed}" />
+  </Style>
+  <Style Selector="Button.panelGlyph">
+    <Setter Property="Padding" Value="6,4" />
+  </Style>
+  <Style Selector="Button.panelClose">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="Focusable" Value="True" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+  </Style>
+  <Style Selector="CheckBox.findOption">
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+  </Style>
+  <Style Selector="Button.findClear">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+  </Style>
+  <Style Selector="Button.iconButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource c-toolbar-icon}" />
+  </Style>
+  <!-- WorkArea disables input during persistence. Keep the sidebar header from
+       flashing disabled colors when a save spans a rendered frame. -->
+  <Style Selector="Button#HamburgerButton:disabled, Button#AddButton:disabled">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Button#AddButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
+  </Style>
+  <Style Selector="Button.panelDanger:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-win-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Button.panelDanger:disabled">
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="Cursor" Value="Arrow" />
+    <Setter Property="Background" Value="{DynamicResource c-win-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+  </Style>
+  <Style Selector="Button.recoveryAction:not(.panelDanger)">
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="FontSize" Value="11" />
+  </Style>
+</Styles>

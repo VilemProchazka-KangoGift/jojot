@@ -3,10 +3,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Presenters;
 using Avalonia.Media;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 
 namespace JoJot.AvaloniaExperiment;
 
@@ -27,8 +25,8 @@ public sealed partial class MainWindow
                 $"Line {i:D4}: needle alpha beta gamma delta epsilon zeta eta theta; needle 0123456789; " +
                 "the quick brown fox jumps over the lazy dog repeatedly across a long line."));
             ShowFindPanel(); // Hold the same panel/viewport geometry for every cell.
-            var scroll = GetEditorScroll() ?? throw new InvalidOperationException("Missing editor scroller.");
-            var presenter = Editor.GetVisualDescendants().OfType<TextPresenter>().First();
+            var scroll = _editorSurface.Scroll ?? throw new InvalidOperationException("Missing editor scroller.");
+            var presenter = _editorSurface.Presenter ?? throw new InvalidOperationException("Missing editor presenter.");
             foreach (var wrap in new[] { false, true })
             foreach (var highlights in new[] { false, true })
             {
