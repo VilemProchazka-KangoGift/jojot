@@ -74,10 +74,12 @@ public sealed class ScrollBarTests
         var released = viewer.Offset;
         window.MouseMove(start);
         Assert.Equal(released, viewer.Offset);
+        AssertWheelAfterDrag(window, viewer);
+        Assert.Equal("Line", editor.SelectedText);
     }
 
     [AvaloniaFact]
-    public async Task TabListAndCleanupUseTheSameDraggableRail()
+    public async Task TabListAndCleanupKeepThumbInSyncWhenWheelingAfterDrag()
     {
         await using var fixture = new MainWindowTests.WindowFixture();
         var window = fixture.Open();
@@ -126,6 +128,7 @@ public sealed class ScrollBarTests
             window.MouseUp(start + new Point(0, 60), MouseButton.Left);
             window.UpdateLayout();
             Assert.True(viewer.Offset.Y > 0);
+            AssertWheelAfterDrag(window, viewer);
         }
     }
 
@@ -158,6 +161,7 @@ public sealed class ScrollBarTests
         var afterDrag = viewer.Offset.X;
         Page(horizontal, new Point(horizontal.Bounds.Width - 10, 7));
         Assert.True(viewer.Offset.X > afterDrag);
+        Assert.Equal(viewer.Offset.X, horizontal.Value, 3);
         Assert.Equal(0, viewer.Offset.Y);
         var vertical = Vertical(viewer);
         Page(vertical, new Point(7, vertical.Bounds.Height - 10));
@@ -170,6 +174,31 @@ public sealed class ScrollBarTests
             window.MouseDown(point, MouseButton.Left);
             window.MouseUp(point, MouseButton.Left);
             window.UpdateLayout();
+        }
+    }
+
+    private static void AssertWheelAfterDrag(Window window, ScrollViewer viewer)
+    {
+        var bar = Vertical(viewer);
+        var thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+        var track = bar.GetVisualDescendants().OfType<Track>().Single();
+        // Wheel over the content, then reverse direction over the grip itself.
+        Wheel(viewer, new Point(45, viewer.Bounds.Height / 2), 1);
+        Wheel(thumb, new Point(7, thumb.Bounds.Height / 2), -1);
+
+        void Wheel(Control target, Point position, int delta)
+        {
+            var point = target.TranslatePoint(position, window)!.Value;
+            window.MouseMove(point);
+            window.UpdateLayout();
+            var before = viewer.Offset.Y;
+            var top = thumb.TranslatePoint(default, bar)!.Value.Y;
+            window.MouseWheel(point, new Vector(0, delta));
+            window.UpdateLayout();
+            Assert.Equal(-delta, Math.Sign(viewer.Offset.Y - before));
+            Assert.Equal(viewer.Offset.Y, bar.Value, 3);
+            Assert.Equal(bar.Value, track.Value, 3);
+            Assert.Equal(-delta, Math.Sign(thumb.TranslatePoint(default, bar)!.Value.Y - top));
         }
     }
 

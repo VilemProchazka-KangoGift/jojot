@@ -19,9 +19,10 @@
       <ControlTemplate>
         <Grid Background="Transparent">
           <Border Name="Rail" Background="{DynamicResource c-scroll-rail}" CornerRadius="1" IsHitTestVisible="False" />
+          <!-- TemplateBinding preserves the ScrollViewer's offset binding when a drag writes back. -->
           <Track Name="PART_Track" Orientation="{TemplateBinding Orientation}" Minimum="{TemplateBinding Minimum}"
                  Maximum="{TemplateBinding Maximum}" ViewportSize="{TemplateBinding ViewportSize}"
-                 Value="{CompiledBinding $parent[ScrollBar].Value, Mode=TwoWay}">
+                 Value="{TemplateBinding Value, Mode=TwoWay}">
             <Track.DecreaseButton>
               <RepeatButton Name="PART_PageUpButton" Theme="{StaticResource ScrollPage}" />
             </Track.DecreaseButton>
