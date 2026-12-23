@@ -50,7 +50,7 @@ public sealed partial class MainWindow
         if (!ReferenceEquals(body, _panelBody))
             return;
 
-        var autoDeleteDays = new TextBox { Text = savedAutoDelete, Width = 60, MaxLength = 10, Classes = { "panelInput" } };
+        var autoDeleteDays = new TextBox { Text = savedAutoDelete, MaxLength = 10, Classes = { "panelInput", "cleanupNumber" } };
         AutomationProperties.SetName(autoDeleteDays, Strings.Pref_AutoDelete);
         autoDeleteDays.AddHandler(InputElement.TextInputEvent, (_, e) =>
         {
@@ -69,29 +69,42 @@ public sealed partial class MainWindow
         });
         var daysLabel = PanelText(Strings.Pref_Days);
         daysLabel.VerticalAlignment = VerticalAlignment.Center;
-        var rule = new Border { Classes = { "panelRule" } };
+        static Grid IntervalRow(string label, TextBox input, Control unit)
+        {
+            var caption = PanelText(label);
+            caption.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(input, 1);
+            Grid.SetColumn(unit, 2);
+            return new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("*,56,94"), ColumnSpacing = 8,
+                Children = { caption, input, unit },
+            };
+        }
+        daysLabel.Margin = new Thickness(9, 0, 0, 0);
         var autoDeleteHint = PreferenceHint(Strings.Pref_AutoDeleteHint);
         autoDeleteHint.Margin = new Thickness(0, 2, 0, 0);
         var autoDelete = new StackPanel
         {
-            Spacing = 6, Margin = new Thickness(0, 8, 0, 0),
-            Children = { rule, PanelText(Strings.Pref_AutoDelete), PanelRow(autoDeleteDays, daysLabel), autoDeleteHint },
+            Spacing = 4, Margin = new Thickness(0, 8, 0, 0),
+            Children = { new Border { Classes = { "panelRule" } }, IntervalRow(Strings.Pref_AutoDelete, autoDeleteDays, daysLabel), autoDeleteHint },
         };
 
-        var age = new TextBox { Text = "7", Width = 45, Height = 23, MaxLength = 10, Classes = { "noteSearch", "cleanupAge" } };
+        var age = new TextBox { Text = "7", MaxLength = 10, Classes = { "noteSearch", "cleanupNumber" } };
         AutomationProperties.SetName(age, Strings.Cleanup_OlderThan);
         var units = new ComboBox
         {
             ItemsSource = new[] { Strings.Cleanup_UnitDays, Strings.Cleanup_UnitHours, Strings.Cleanup_UnitWeeks, Strings.Cleanup_UnitMonths },
-            SelectedIndex = 0, Width = 80, Height = 23, Padding = new Thickness(5, 0),
-            MinHeight = 0, CornerRadius = new CornerRadius(0), FontSize = 13,
+            SelectedIndex = 0, Height = 30, Padding = new Thickness(8, 0), Classes = { "cleanupUnits" },
+            MinHeight = 0, CornerRadius = new CornerRadius(7), FontSize = 13,
+            HorizontalAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
         };
         AutomationProperties.SetName(units, Strings.Cleanup_OlderThan);
-        var includePinned = new CheckBox { Content = Strings.Cleanup_IncludePinned, MinHeight = 0, FontSize = 13 };
-        var previews = new StackPanel { Spacing = 6 };
+        var includePinned = new CheckBox { Content = Strings.Cleanup_IncludePinned, Classes = { "includePinned" }, FontSize = 13 };
+        var previews = new StackPanel { Spacing = 12, Margin = new Thickness(0, 4, 14, 4) };
         NoteTab[] candidates = [];
         var delete = new Button { Content = Strings.Cleanup_Delete0, FontSize = 13, Classes = { "panelButton", "panelDanger" },
-            HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 6) };
+            HorizontalAlignment = HorizontalAlignment.Left };
         delete.Click += async (_, _) => await RunPanelActionAsync(async () =>
         {
             var shown = candidates;
@@ -118,7 +131,17 @@ public sealed partial class MainWindow
             foreach (var note in candidates.Take(previewLimit))
             {
                 var title = note.Pinned ? $"\u25CF {note.DisplayLabel}" : note.DisplayLabel;
-                previews.Children.Add(NotePreview(title, note.Name is null ? "" : Excerpt(note.Content), note.CreatedAt, note.UpdatedAt));
+                var name = new TextBlock { Text = title, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
+                var updated = new TextBlock
+                {
+                    Text = string.Format(Strings.Date_UpdatedPrefix, note.UpdatedDisplay), Classes = { "panelHint" },
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                };
+                var row = new StackPanel { Spacing = 2, Children = { name, updated } };
+                var excerpt = note.Name is null ? "" : Excerpt(note.Content);
+                var detail = excerpt.Length == 0 ? title : $"{title}\n{excerpt}";
+                ToolTip.SetTip(row, $"{detail}\n{note.CreatedTooltipText}\n{note.UpdatedTooltipText}");
+                previews.Children.Add(row);
             }
             if (count > previewLimit)
                 previews.Children.Add(PreferenceHint(CoreLabel($"Showing {previewLimit} of {count} matching tabs.",
@@ -128,10 +151,27 @@ public sealed partial class MainWindow
         age.TextChanged += (_, _) => RefreshPreview();
         units.SelectionChanged += (_, _) => RefreshPreview();
         includePinned.IsCheckedChanged += (_, _) => RefreshPreview();
-        var olderThan = PanelText(Strings.Cleanup_OlderThan);
-        olderThan.VerticalAlignment = VerticalAlignment.Center;
-        var filters = new StackPanel { Spacing = 8, Children = { PanelRow(olderThan, age, units), includePinned, delete } };
-        var previewScroll = new ScrollViewer { Content = previews, Margin = new Thickness(0, 16, 0, 0) };
+        var previewLabel = PanelSection(CoreLabel("Matching tabs", "Odpovídající karty"));
+        previewLabel.TextWrapping = TextWrapping.Wrap;
+        previewLabel.VerticalAlignment = VerticalAlignment.Center;
+        previewLabel.Margin = default;
+        Grid.SetColumn(delete, 1);
+        var actions = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 6,
+            Children = { previewLabel, delete },
+        };
+        var filters = new StackPanel
+        {
+            Spacing = 8, Margin = new Thickness(0, 6, 0, 8),
+            Children = { IntervalRow(Strings.Cleanup_OlderThan, age, units), includePinned,
+                new Border { Classes = { "panelRule" }, Margin = default }, actions },
+        };
+        var previewScroll = new ScrollViewer
+        {
+            Content = previews, Classes = { "cleanupPreview" },
+            HorizontalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+        };
         if (body.Parent is ScrollViewer bodyScroll && bodyScroll.Parent is DockPanel layout)
         {
             layout.Children.Remove(bodyScroll);

@@ -1,0 +1,52 @@
+<Styles xmlns="https://github.com/avaloniaui">
+  <Style Selector="ContextMenu">
+    <Setter Property="Background" Value="{DynamicResource c-win-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="5" />
+  </Style>
+  <Style Selector="ContextMenu MenuItem">
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
+    <Setter Property="Padding" Value="9,6" />
+    <Setter Property="MinHeight" Value="30" />
+  </Style>
+  <Style Selector="ContextMenu MenuItem:pointerover">
+    <Setter Property="Background" Value="{DynamicResource c-hover-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
+  </Style>
+  <Style Selector="ContextMenu MenuItem:pressed">
+    <Setter Property="Background" Value="{DynamicResource c-selected-bg}" />
+  </Style>
+  <Style Selector="ContextMenu MenuItem:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+    <Setter Property="Opacity" Value="0.85" />
+  </Style>
+  <Style Selector="ContextMenu MenuItem /template/ TextBlock#PART_InputGestureText,
+                   ContextMenu MenuItem:disabled /template/ TextBlock#PART_InputGestureText,
+                   ContextMenu MenuItem:disabled /template/ AccessText">
+    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+  </Style>
+  <Style Selector="ContextMenu MenuItem /template/ ContentPresenter#PART_HeaderPresenter,
+                   ContextMenu MenuItem:disabled /template/ ContentPresenter#PART_HeaderPresenter">
+    <Setter Property="Foreground" Value="{CompiledBinding $parent[MenuItem].Foreground}" />
+  </Style>
+  <Style Selector="ContextMenu MenuItem PathIcon.menuFill">
+    <Setter Property="Foreground" Value="{DynamicResource c-accent}" />
+  </Style>
+  <Style Selector="ContextMenu MenuItem:disabled PathIcon.menuFill">
+    <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
+  </Style>
+  <Style Selector="ContextMenu MenuItem Path.menuOutline">
+    <Setter Property="Stroke" Value="{DynamicResource c-accent}" />
+  </Style>
+  <Style Selector="ContextMenu MenuItem:disabled Path.menuOutline">
+    <Setter Property="Stroke" Value="{DynamicResource c-text-muted}" />
+  </Style>
+  <Style Selector="ContextMenu Separator">
+    <Setter Property="Background" Value="{DynamicResource c-border}" />
+    <Setter Property="Margin" Value="8,4" />
+  </Style>
+</Styles>

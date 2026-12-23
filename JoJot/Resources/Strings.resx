@@ -114,7 +114,7 @@
 
   <!-- ═══ Cleanup panel ═══ -->
   <data name="Cleanup_Header" xml:space="preserve"><value>Clean up tabs</value></data>
-  <data name="Cleanup_OlderThan" xml:space="preserve"><value>Clean up older than</value></data>
+  <data name="Cleanup_OlderThan" xml:space="preserve"><value>Older than</value></data>
   <data name="Cleanup_UnitDays" xml:space="preserve"><value>days</value></data>
   <data name="Cleanup_UnitHours" xml:space="preserve"><value>hours</value></data>
   <data name="Cleanup_UnitWeeks" xml:space="preserve"><value>weeks</value></data>

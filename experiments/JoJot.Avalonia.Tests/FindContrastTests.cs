@@ -8,12 +8,77 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
+using JoJot.Services;
 using Xunit;
 
 namespace JoJot.AvaloniaExperiment.Tests;
 
 public sealed class FindContrastTests
 {
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SearchAndCleanupUseThemedControlStatesAtMinimumSize(bool dark)
+    {
+        await using var fixture = new MainWindowTests.WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        var theme = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+        window.RequestedThemeVariant = theme;
+        Color Resource(string key)
+        {
+            Assert.True(window.TryFindResource(key, theme, out var value));
+            return Brush((IBrush)value!);
+        }
+
+        var search = window.FindControl<TextBox>("SearchBox")!;
+        window.UpdateLayout();
+        var field = search.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_BorderElement");
+        window.MouseMove(search.TranslatePoint(new Point(18, 12), window)!.Value);
+        Assert.True(search.IsPointerOver);
+        Assert.Equal(Resource("c-field-hover"), Brush(field.BorderBrush));
+        Assert.Equal(Resource("c-chrome-field-bg"), Brush(field.Background));
+        search.Focus();
+        Assert.Equal(Resource("c-field-focus"), Brush(field.BorderBrush));
+        Assert.Equal(new Thickness(1), field.BorderThickness);
+        Assert.True(Contrast(Brush(field.BorderBrush), Brush(field.Background)) >= 3);
+
+        var id = await NoteStore.InsertNoteAsync(window.DesktopGuid, "Old pinned tab", "kept", true, 0);
+        await DatabaseCore.ExecuteNonQueryAsync("UPDATE notes SET updated_at=@time WHERE id=@id",
+            ("@time", DateTime.Now.AddDays(-30)), ("@id", id));
+        await window.ReloadNotesAsync();
+        window.Width = 320;
+        window.Height = 420;
+        window.FindControl<MenuItem>("CleanupMenuItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var panel = window.FindControl<Border>("PanelHost")!;
+        await MainWindowTests.WaitForAsync(() => panel.GetVisualDescendants().OfType<CheckBox>().Any(), "cleanup filters");
+        window.UpdateLayout();
+        Assert.Equal(new Thickness(1, 1, 0, 0), panel.BorderThickness);
+        var inputs = panel.GetVisualDescendants().OfType<TextBox>().Where(t => t.Classes.Contains("cleanupNumber")).ToArray();
+        Assert.Equal(2, inputs.Length);
+        Assert.All(inputs, input => Assert.Equal(TextAlignment.Center, input.TextAlignment));
+        Assert.Equal(inputs[0].TranslatePoint(default, panel)!.Value.X, inputs[1].TranslatePoint(default, panel)!.Value.X);
+        var include = panel.GetVisualDescendants().OfType<CheckBox>().Single();
+        var tick = include.GetVisualDescendants().OfType<PathIcon>().Single();
+        var surface = include.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "CheckSurface");
+        var delete = panel.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("panelDanger"));
+        Assert.False(delete.IsEnabled);
+        Assert.False(tick.IsVisible);
+        include.IsChecked = true;
+        window.UpdateLayout();
+        Assert.True(delete.IsEnabled);
+        Assert.True(tick.IsVisible);
+        Assert.Equal(Resource("c-accent"), Brush(surface.Background));
+        Assert.True(Contrast(Brush(tick.Foreground), Brush(surface.Background)) >= 4.5);
+        var presenter = delete.GetVisualDescendants().OfType<ContentPresenter>().Single();
+        Assert.Equal(Resource("c-danger-border"), Brush(presenter.BorderBrush));
+        ((IPseudoClasses)delete.Classes).Set(":pointerover", true);
+        Assert.Equal(Resource("c-danger-hover"), Brush(presenter.Background));
+        Assert.True(Contrast(Brush(presenter.Foreground), Brush(presenter.Background)) >= 4.5);
+        var preview = panel.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Classes.Contains("cleanupPreview"));
+        Assert.True(preview.Bounds.Height >= 60);
+    }
+
     [AvaloniaFact]
     public async Task DisabledCleanupActionStaysReadableAndIgnoresPointerInput()
     {

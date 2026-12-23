@@ -114,7 +114,7 @@
 
   <!-- ═══ Cleanup panel ═══ -->
   <data name="Cleanup_Header" xml:space="preserve"><value>Vyčistit karty</value></data>
-  <data name="Cleanup_OlderThan" xml:space="preserve"><value>Vyčistit starší než</value></data>
+  <data name="Cleanup_OlderThan" xml:space="preserve"><value>Starší než</value></data>
   <data name="Cleanup_UnitDays" xml:space="preserve"><value>dní</value></data>
   <data name="Cleanup_UnitHours" xml:space="preserve"><value>hodin</value></data>
   <data name="Cleanup_UnitWeeks" xml:space="preserve"><value>týdnů</value></data>

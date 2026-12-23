@@ -180,6 +180,19 @@ public sealed class PanelsTests
         await MainWindowTests.WaitForAsync(() => panel.GetVisualDescendants().OfType<Button>().Any(button => Equals(button.Content, Strings.Pref_ThemeDark)), "preferences content");
         Assert.True(panel.IsVisible);
         var theme = FindButton(panel, Strings.Pref_ThemeDark);
+        window.UpdateLayout();
+        var logo = panel.GetVisualDescendants().OfType<Image>().Single(i => i.Classes.Contains("aboutLogo"));
+        Assert.NotNull(logo.Source);
+        Assert.Equal(new Size(64, 64), logo.Bounds.Size);
+        var decrease = FindButton(panel, "-");
+        Assert.Contains("iconButton", decrease.Classes);
+        ((IPseudoClasses)decrease.Classes).Set(":pointerover", true);
+        var toolbar = window.FindControl<Button>("FindButton")!;
+        Assert.True(toolbar.IsEffectivelyEnabled);
+        ((IPseudoClasses)toolbar.Classes).Set(":pointerover", true);
+        Assert.Equal(toolbar.Background, decrease.Background);
+        ((IPseudoClasses)toolbar.Classes).Set(":pointerover", false);
+        ((IPseudoClasses)decrease.Classes).Set(":pointerover", false);
         Click(theme);
         await MainWindowTests.WaitForAsync(() => window.RequestedThemeVariant == ThemeVariant.Dark, "apply dark theme");
 

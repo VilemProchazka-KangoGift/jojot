@@ -6,17 +6,11 @@
     <Setter Property="Padding" Value="4,0" />
     <Setter Property="CornerRadius" Value="5" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BorderBrush" Value="{DynamicResource c-accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
     <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
     <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
     <Setter Property="PlaceholderForeground" Value="{DynamicResource c-text-muted}" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-  </Style>
-  <Style Selector="TextBox.inlineRename /template/ Border#PART_BorderElement,
-                   TextBox.inlineRename:focus /template/ Border#PART_BorderElement">
-    <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource c-accent}" />
-    <Setter Property="BorderThickness" Value="1" />
   </Style>
   <Style Selector="ListBoxItem:selected TextBlock.tabTitle">
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -114,9 +108,24 @@
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
-  <Style Selector="TextBox.noteSearch /template/ Border#PART_BorderElement,
-                   TextBox.panelInput /template/ Border#PART_BorderElement">
+  <Style Selector="TextBox.noteSearch, TextBox.panelInput, TextBox.inlineRename">
+    <Setter Property="CaretBrush" Value="{DynamicResource c-text-primary}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource c-accent}" />
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource c-on-accent}" />
+  </Style>
+  <!-- Fluent changes the template border directly on hover and focus. Keep the
+       field's own surface and thickness in all three states. -->
+  <Style Selector="TextBox:not(.noteEditor) /template/ Border#PART_BorderElement,
+                   TextBox:not(.noteEditor):pointerover /template/ Border#PART_BorderElement,
+                   TextBox:not(.noteEditor):focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{CompiledBinding $parent[TextBox].Background}" />
     <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="TextBox:not(.noteEditor):pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource c-field-hover}" />
+  </Style>
+  <Style Selector="TextBox:not(.noteEditor):focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource c-field-focus}" />
   </Style>
   <Style Selector="TextBox.panelInput">
     <Setter Property="CornerRadius" Value="7" />
@@ -149,8 +158,8 @@
     <Setter Property="Background" Value="{DynamicResource c-editor-bg}" />
     <Setter Property="BorderThickness" Value="0" />
   </Style>
-  <Style Selector="TextBox.noteSearch /template/ TextBlock#PART_PlaceholderText,
-                   TextBox.panelInput /template/ TextBlock#PART_PlaceholderText">
+  <Style Selector="TextBox:not(.noteEditor) /template/ TextBlock#PART_Placeholder">
+    <Setter Property="Opacity" Value="1" />
     <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
   </Style>
   <Style Selector="ListBox.noteList">
@@ -160,7 +169,7 @@
     <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
     <Setter Property="ScrollViewer.AllowAutoHide" Value="False" />
   </Style>
-  <Style Selector="ListBox.noteList ScrollBar#PART_VerticalScrollBar">
+  <Style Selector="ListBox.noteList ScrollBar#PART_VerticalScrollBar, ScrollViewer.cleanupPreview ScrollBar#PART_VerticalScrollBar">
     <Setter Property="Width" Value="10" />
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="ClipToBounds" Value="True" />
@@ -291,8 +300,18 @@
       </ControlTemplate>
     </Setter>
   </Style>
-  <Style Selector="Button.panelButton:pointerover, CheckBox.findOption:pointerover">
+  <Style Selector="Button.panelButton:not(.panelDanger):not(.panelAccent):not(.active):pointerover,
+                   CheckBox.findOption:pointerover">
     <Setter Property="Background" Value="{DynamicResource c-hover-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-toolbar-icon-hover}" />
+  </Style>
+  <Style Selector="Button.panelButton:not(.panelDanger):not(.panelAccent):not(.active):pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-hover-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-toolbar-icon-hover}" />
+  </Style>
+  <Style Selector="Button.panelButton:not(.panelDanger):not(.panelAccent):not(.active):pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-selected-bg}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
   </Style>
   <Style Selector="CheckBox.findOption:checked, Button.segment.active">
     <Setter Property="Background" Value="{DynamicResource c-accent}" />
@@ -320,15 +339,36 @@
     <Setter Property="Background" Value="{DynamicResource c-accent}" />
     <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
   </Style>
-  <Style Selector="Button.panelAccent, Button.panelDanger">
+  <Style Selector="Button.panelAccent">
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Background" Value="{DynamicResource c-accent}" />
     <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
     <Setter Property="Padding" Value="12,4" />
   </Style>
   <Style Selector="Button.panelDanger">
-    <Setter Property="Background" Value="{DynamicResource c-danger}" />
-    <Setter Property="Foreground" Value="{DynamicResource c-on-accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-danger-border}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-danger-text}" />
+    <Setter Property="Padding" Value="11,6" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="ContentTemplate">
+      <DataTemplate x:DataType="x:String">
+        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+          <Path Width="16" Height="16" VerticalAlignment="Center"
+                Data="M2,4 H14 M6,4 V2 H10 V4 M3.5,4 L4.5,14 H11.5 L12.5,4 M7,7 V11 M9,7 V11"
+                Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.35"
+                StrokeLineCap="Round" StrokeJoin="Round" />
+          <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+        </StackPanel>
+      </DataTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.panelDanger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-danger-hover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-danger-border}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-danger-text}" />
+  </Style>
+  <Style Selector="Button.panelDanger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-danger-pressed}" />
   </Style>
   <Style Selector="Button.panelGlyph">
     <Setter Property="Padding" Value="6,4" />
@@ -374,7 +414,7 @@
   <Style Selector="Border#PanelHost">
     <Setter Property="Background" Value="{DynamicResource c-win-bg}" />
     <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
-    <Setter Property="BorderThickness" Value="1,0,0,0" />
+    <Setter Property="BorderThickness" Value="1,1,0,0" />
   </Style>
   <Style Selector="Border#PanelHost.helpCard">
     <Setter Property="CornerRadius" Value="8" />
@@ -414,14 +454,68 @@
     <Setter Property="Background" Value="{DynamicResource c-win-bg}" />
     <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
   </Style>
-  <Style Selector="Button.fontAdjust">
-    <Setter Property="BorderBrush" Value="{DynamicResource c-text-muted}" />
-    <Setter Property="Padding" Value="10,4" />
-    <Setter Property="CornerRadius" Value="7" />
+  <Style Selector="Image.aboutLogo">
+    <Setter Property="Source" Value="/Assets/jojot.png" />
+    <Setter Property="Width" Value="64" />
+    <Setter Property="Height" Value="64" />
   </Style>
-  <Style Selector="TextBox.cleanupAge">
+  <Style Selector="TextBox.cleanupNumber">
     <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
     <Setter Property="FontSize" Value="13" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="Padding" Value="3,0" />
+    <Setter Property="TextAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ComboBox.cleanupUnits">
+    <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-border}" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
+  </Style>
+  <Style Selector="ComboBox.cleanupUnits:pointerover /template/ Border#Background,
+                   ComboBox.cleanupUnits:focus /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource c-chrome-field-bg}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-field-hover}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="ComboBox.cleanupUnits:focus /template/ Border#Background">
+    <Setter Property="BorderBrush" Value="{DynamicResource c-field-focus}" />
+  </Style>
+  <Style Selector="CheckBox.includePinned">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Background="Transparent">
+          <Border Name="CheckSurface" Width="16" Height="16" CornerRadius="4" BorderThickness="1"
+                  VerticalAlignment="Center" BorderBrush="{DynamicResource c-field-hover}"
+                  Background="{DynamicResource c-chrome-field-bg}">
+            <PathIcon Name="PinnedCheck" Width="11" Height="9" IsVisible="False"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Data="M0,4 L1.4,2.6 L4.3,5.5 L9.6,0.2 L11,1.6 L4.3,8.3 Z"
+                      Foreground="{DynamicResource c-on-accent}" />
+          </Border>
+          <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}" VerticalAlignment="Center"
+                            Foreground="{DynamicResource c-text-primary}" />
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="CheckBox.includePinned:pointerover /template/ Border#CheckSurface,
+                   CheckBox.includePinned:focus-visible /template/ Border#CheckSurface">
+    <Setter Property="BorderBrush" Value="{DynamicResource c-accent}" />
+    <Setter Property="Background" Value="{DynamicResource c-selected-bg}" />
+  </Style>
+  <Style Selector="CheckBox.includePinned:checked /template/ Border#CheckSurface">
+    <Setter Property="Background" Value="{DynamicResource c-accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-accent}" />
+  </Style>
+  <Style Selector="CheckBox.includePinned:checked:pointerover /template/ Border#CheckSurface">
+    <Setter Property="Background" Value="{DynamicResource c-accent-hover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource c-accent-hover}" />
+  </Style>
+  <Style Selector="CheckBox.includePinned:checked /template/ PathIcon#PinnedCheck">
+    <Setter Property="IsVisible" Value="True" />
   </Style>
   <Style Selector="Border.panelRule">
     <Setter Property="Height" Value="1" />
@@ -432,7 +526,7 @@
     <Setter Property="FontStyle" Value="Italic" />
     <Setter Property="Foreground" Value="{DynamicResource c-text-muted}" />
   </Style>
-  <Style Selector="Button.recoveryAction">
+  <Style Selector="Button.recoveryAction:not(.panelDanger)">
     <Setter Property="MinHeight" Value="24" />
     <Setter Property="CornerRadius" Value="0" />
     <Setter Property="Padding" Value="8,3" />

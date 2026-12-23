@@ -20,6 +20,8 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(SearchBox, Strings.Search_Placeholder);
         AutomationProperties.SetName(NoteList, CoreLabel("Notes", "Poznámky"));
         AutomationProperties.SetName(Editor, CoreLabel("Note editor", "Editor poznámky"));
+        Editor.ContextFlyout = null;
+        Editor.ContextMenu = BuildEditorContextMenu();
         UndoToastButton.Content = Strings.Common_Undo;
         DropHeading.Text = Strings.Drop_FileHere;
         DropHint.Text = Strings.Drop_Hint;

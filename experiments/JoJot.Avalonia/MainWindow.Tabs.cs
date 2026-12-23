@@ -493,27 +493,23 @@ public sealed partial class MainWindow
     internal ContextMenu BuildTabContextMenu(NoteTab note)
     {
         var menu = new ContextMenu();
-        menu.Items.Add(TabMenuItem(Strings.Ctx_Rename, "F2", () =>
-        {
-            BeginRename(note);
-            return Task.CompletedTask;
-        }));
-        menu.Items.Add(TabMenuItem(note.Pinned ? Strings.Ctx_Unpin : Strings.Ctx_Pin, "Ctrl+P", () => TogglePinAsync(note)));
+        menu.Items.Add(ContextCommand(Strings.Ctx_Rename, "F2", "RenameGlyph", () => BeginRename(note)));
+        menu.Items.Add(ContextCommand(note.Pinned ? Strings.Ctx_Unpin : Strings.Ctx_Pin, "Ctrl+P", note.Pinned ? "UnpinGlyph" : "PinGlyph", () => TogglePinAsync(note)));
         if (note.Pinned)
-            menu.Items.Add(TabMenuItem(Strings.Ctx_UnpinOthers, null, () => UnpinOthersAsync(note), _viewModel.CanUnpinOthers(note)));
-        menu.Items.Add(TabMenuItem(Strings.Ctx_Clone, "Ctrl+K", () => CloneNoteAsync(note)));
-        menu.Items.Add(TabMenuItem(Strings.Ctx_Save, "Ctrl+S", () => SaveNoteAsync(note, false)));
-        menu.Items.Add(TabMenuItem(Strings.Ctx_SaveAs, "Ctrl+Shift+S", () => SaveNoteAsync(note, true)));
+            menu.Items.Add(ContextCommand(Strings.Ctx_UnpinOthers, null, "UnpinOthersGlyph", () => UnpinOthersAsync(note), _viewModel.CanUnpinOthers(note)));
+        menu.Items.Add(ContextCommand(Strings.Ctx_Clone, "Ctrl+K", "CloneGlyph", () => CloneNoteAsync(note)));
+        menu.Items.Add(ContextCommand(Strings.Ctx_Save, "Ctrl+S", "SaveGlyph", () => SaveNoteAsync(note, false)));
+        menu.Items.Add(ContextCommand(Strings.Ctx_SaveAs, "Ctrl+Shift+S", "SaveAsGlyph", () => SaveNoteAsync(note, true)));
         if (note.IsFileBacked && _fileBaselines.TryGetValue(note, out var baseline) &&
             baseline.Encoding is { CodePage: 1250 or 1252 })
         {
-            var reopen = new MenuItem { Header = CoreLabel("Reopen with encoding", "Znovu otevřít s kódováním") };
-            reopen.Items.Add(TabMenuItem("Windows-1250", null, () => ReopenWithLegacyEncodingAsync(note, 1250)));
-            reopen.Items.Add(TabMenuItem("Windows-1252", null, () => ReopenWithLegacyEncodingAsync(note, 1252)));
+            var reopen = new MenuItem { Header = CoreLabel("Reopen with encoding", "Znovu otevřít s kódováním"), Icon = MenuIcon("EncodingGlyph") };
+            reopen.Items.Add(ContextCommand("Windows-1250", null, null, () => ReopenWithLegacyEncodingAsync(note, 1250)));
+            reopen.Items.Add(ContextCommand("Windows-1252", null, null, () => ReopenWithLegacyEncodingAsync(note, 1252)));
             menu.Items.Add(reopen);
         }
         menu.Items.Add(new Separator());
-        menu.Items.Add(TabMenuItem(Strings.Ctx_Delete, "Ctrl+W", () => DeleteNoteWithUndoAsync(note)));
+        menu.Items.Add(ContextCommand(Strings.Ctx_Delete, "Ctrl+W", "DeleteGlyph", () => DeleteNoteWithUndoAsync(note)));
         menu.Items.Add(CreateDeleteBelowItem(note));
         return menu;
     }
@@ -522,22 +518,13 @@ public sealed partial class MainWindow
     {
         // Never expand a destructive selection if the search changes with the menu open.
         var below = VisibleNotesBelow(note);
-        return TabMenuItem(Strings.Ctx_DeleteAllBelow, null,
+        return ContextCommand(Strings.Ctx_DeleteAllBelow, null, "DeleteBelowGlyph",
             () => DeleteNotesWithUndoAsync(below.Intersect(VisibleNotesBelow(note))), below.Length > 0);
     }
 
     private NoteTab[] VisibleNotesBelow(NoteTab anchor) =>
         NoteList.Items.OfType<NoteTab>().SkipWhile(item => !ReferenceEquals(item, anchor))
             .Skip(1).Where(item => !item.Pinned).ToArray();
-
-    private static MenuItem TabMenuItem(string header, string? gesture, Func<Task> action, bool enabled = true)
-    {
-        var item = new MenuItem { Header = header, IsEnabled = enabled };
-        if (gesture is not null)
-            item.InputGesture = KeyGesture.Parse(gesture);
-        item.Click += async (_, _) => await action();
-        return item;
-    }
 
     private async void OnPin(object? sender, RoutedEventArgs e)
     {

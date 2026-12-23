@@ -127,7 +127,11 @@ public sealed partial class MainWindow
             Text = title, FontWeight = FontWeight.SemiBold, FontSize = 18,
             VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
         });
-        _panelBody = new StackPanel { Spacing = panel is "help" or "preferences" ? 0 : 8 };
+        _panelBody = new StackPanel
+        {
+            Spacing = panel is "help" or "preferences" ? 0 : 8,
+            Margin = panel is "preferences" or "recovery" ? new Thickness(0, 0, 12, 0) : default,
+        };
         var inset = panel == "help" ? 24 : 16;
         var layout = new DockPanel { Margin = new Thickness(inset), LastChildFill = true };
         PanelHost.Width = panel switch { "help" => 348, "preferences" => 300, _ => 320 };
@@ -245,8 +249,12 @@ public sealed partial class MainWindow
         var increase = PanelAsyncButton("+", () => SetEditorFontAsync(Editor.FontSize + 1));
         decrease.FontWeight = increase.FontWeight = FontWeight.Bold;
         decrease.FontSize = increase.FontSize = 14;
-        decrease.Classes.Add("fontAdjust");
-        increase.Classes.Add("fontAdjust");
+        foreach (var button in new[] { decrease, increase })
+        {
+            button.Classes.Remove("panelButton");
+            button.Classes.Add("iconButton");
+            button.Focusable = true;
+        }
         Grid.SetColumn(_fontSizeDisplay, 1);
         Grid.SetColumn(increase, 2);
         body.Children.Add(new Grid
@@ -300,7 +308,19 @@ public sealed partial class MainWindow
         body.Children.Add(shortcuts);
 
         body.Children.Add(PanelSection(Strings.Pref_SectionAbout));
-        body.Children.Add(PreferenceHint(string.Format(Strings.Pref_Version, typeof(MainWindow).Assembly.GetName().Version?.ToString(3))));
+        var version = PreferenceHint(string.Format(Strings.Pref_Version, typeof(MainWindow).Assembly.GetName().Version?.ToString(3)));
+        version.Margin = default;
+        var details = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center, Spacing = 3,
+            Children = { new TextBlock { Text = "JoJot", FontSize = 16, FontWeight = FontWeight.SemiBold }, version },
+        };
+        Grid.SetColumn(details, 1);
+        body.Children.Add(new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12,
+            Children = { new Image { Classes = { "aboutLogo" } }, details },
+        });
     }
 
     private static TextBlock PreferenceLabel(string label) =>
