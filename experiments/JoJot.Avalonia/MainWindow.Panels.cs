@@ -13,7 +13,9 @@ namespace JoJot.AvaloniaExperiment;
 
 public sealed partial class MainWindow
 {
-    private string? _currentPanel;
+    private enum PanelKind { Preferences, Cleanup, Recovery, Help }
+
+    private PanelKind? _currentPanel;
     private SidePanel? _sidePanel;
     private StackPanel? PanelBody => _sidePanel?.Body;
     private FontSizeControl? _fontSizeControl;
@@ -67,7 +69,7 @@ public sealed partial class MainWindow
         if (_currentPanel is null)
             return false;
 
-        if (_currentPanel == "help")
+        if (_currentPanel == PanelKind.Help)
             RemoveHandler(PointerPressedEvent, OnHelpOutsidePressed);
         _currentPanel = null;
         _sidePanel = null;
@@ -84,7 +86,7 @@ public sealed partial class MainWindow
         return true;
     }
 
-    private SidePanel? TogglePanel(string panel, string title)
+    private SidePanel? TogglePanel(PanelKind panel, string title)
     {
         if (!_ready || _busy || _closing)
             return null;
@@ -100,9 +102,9 @@ public sealed partial class MainWindow
         _currentPanel = panel;
         var close = PanelCloseButton(() => DismissSidePanel());
         AutomationProperties.SetName(close, Strings.Common_Cancel);
-        _sidePanel = new SidePanel(title, close, inset: panel == "help" ? 24 : 16,
-            spacing: panel is "help" or "preferences" ? 0 : 8);
-        PanelHost.Width = panel switch { "help" => 348, "preferences" => 300, _ => 320 };
+        _sidePanel = new SidePanel(title, close, inset: panel == PanelKind.Help ? 24 : 16,
+            spacing: panel is PanelKind.Help or PanelKind.Preferences ? 0 : 8);
+        PanelHost.Width = panel switch { PanelKind.Help => 348, PanelKind.Preferences => 300, _ => 320 };
         PanelHost.MaxWidth = Bounds.Width;
         PanelHost.Child = _sidePanel;
         PanelHost.IsVisible = true;
@@ -156,7 +158,7 @@ public sealed partial class MainWindow
 
     private async Task ShowPreferencesAsync()
     {
-        var body = TogglePanel("preferences", Strings.Pref_Header)?.Body;
+        var body = TogglePanel(PanelKind.Preferences, Strings.Pref_Header)?.Body;
         if (body is null)
             return;
 

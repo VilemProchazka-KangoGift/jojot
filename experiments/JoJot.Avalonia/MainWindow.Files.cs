@@ -9,18 +9,36 @@ using JoJot.Models;
 using JoJot.Resources;
 using JoJot.Services;
 using JoJot.ViewModels;
+using static JoJot.Services.FileDropService;
 
 namespace JoJot.AvaloniaExperiment;
 
 public sealed partial class MainWindow
 {
     private readonly ConditionalWeakTable<NoteTab, FileBaseline> _fileBaselines = new();
-    private sealed record FileBaseline(string Path, string? Content, Encoding? Encoding);
+    private sealed record Unavailable;
+    private sealed record Conflicting(Encoding? PreviousEncoding);
+    private union BaselineState(TextNoteFiles.Document, Unavailable, Conflicting);
+
+    // Absence from the table means "not read yet". A failed read is a completed attempt.
+    private sealed record FileBaseline(string Path, BaselineState State)
+    {
+        internal Encoding? Encoding => State switch
+        {
+            TextNoteFiles.Document known => known.Encoding,
+            Conflicting conflict => conflict.PreviousEncoding,
+            Unavailable => null,
+        };
+
+        internal int ContentLength => State is TextNoteFiles.Document known ? known.Content.Length : 0;
+        internal bool Matches(string text) => State is TextNoteFiles.Document known && known.Content == text;
+    }
+
     private string? _lastSaveDirectory;
 
-    private void SetFileBaseline(NoteTab note, string path, string? content, Encoding? encoding)
+    private void SetFileBaseline(NoteTab note, string path, BaselineState state)
     {
-        _fileBaselines.AddOrUpdate(note, new FileBaseline(path, content, encoding));
+        _fileBaselines.AddOrUpdate(note, new FileBaseline(path, state));
         UpdateFileDirtyState(note);
     }
 
@@ -28,7 +46,7 @@ public sealed partial class MainWindow
     {
         note.HasUnsavedFileChanges = note.FilePath is { } path &&
             _fileBaselines.TryGetValue(note, out var baseline) &&
-            string.Equals(path, baseline.Path, StringComparison.Ordinal) && note.Content != baseline.Content;
+            string.Equals(path, baseline.Path, StringComparison.Ordinal) && !baseline.Matches(note.Content);
     }
 
     private readonly HashSet<NoteTab> _baselineReads = [];
@@ -89,14 +107,14 @@ public sealed partial class MainWindow
             var saved = await Task.Run(() => ReadFileBaselineAsync(path, contentLength, preferred, version));
             if (!_closing && !_closed && note.FilePath == path &&
                 (!_fileBaselines.TryGetValue(note, out var current) || current.Path != path))
-                SetFileBaseline(note, path, saved?.Content, saved?.Encoding);
+                SetFileBaseline(note, path, saved);
         }
         catch (Exception ex)
         {
             LogService.Warn("Could not load the external file baseline for note {NoteId}", note.Id, ex);
             if (!_closing && !_closed && note.FilePath == path &&
                 (!_fileBaselines.TryGetValue(note, out var current) || current.Path != path))
-                SetFileBaseline(note, path, null, null);
+                SetFileBaseline(note, path, new Unavailable());
         }
         finally { _baselineReads.Remove(note); }
     }
@@ -104,13 +122,13 @@ public sealed partial class MainWindow
     private static int FileInspectionLimit(int contentLength) =>
         Math.Max(TextNoteFiles.ImportLimit, (int)Math.Min(int.MaxValue, 4L * contentLength + 4));
 
-    private static async Task<TextNoteFiles.Document?> ReadFileBaselineAsync(string path, int contentLength, Encoding? preferred, string? version)
+    private static async Task<BaselineState> ReadFileBaselineAsync(string path, int contentLength, Encoding? preferred, string? version)
     {
         try { return await TextNoteFiles.ReadAsync(path, FileInspectionLimit(contentLength), preferred, version).ConfigureAwait(false); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             // The note remains available from SQLite even when its external file cannot be read.
-            return null;
+            return new Unavailable();
         }
     }
 
@@ -175,33 +193,30 @@ public sealed partial class MainWindow
         FocusEditorIfIdle();
     }
 
+    private static async Task<FileDropResult<TextNoteFiles.Document>> ReadImportAsync(string path)
+    {
+        try
+        {
+            var preferred = await ReadPreferredEncodingAsync(path);
+            var version = await PreferenceStore.GetPreferenceAsync(TextNoteFiles.EncodingKey(path));
+            var document = await Task.Run(() => TextNoteFiles.ReadAsync(path, preferred: preferred, version: version));
+            return new OpenedFile<TextNoteFiles.Document>(path, document);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or TextNoteFiles.FileTooLargeException)
+        {
+            return new RejectedFile(Path.GetFileName(path), ex.Message);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            var name = Path.GetFileName(path);
+            return new RejectedFile(name, string.Format(Strings.Drop_ReadFailed, name));
+        }
+    }
+
     private async Task ImportFilesCoreAsync(string[] paths)
     {
-        if (paths.Length == 0)
-            return;
-        var files = new List<(string Path, TextNoteFiles.Document Document)>();
-        var errorCount = 0;
-        string? lastError = null;
-        foreach (var path in paths)
-        {
-            try
-            {
-                var preferred = await ReadPreferredEncodingAsync(path);
-                var version = await PreferenceStore.GetPreferenceAsync(TextNoteFiles.EncodingKey(path));
-                files.Add((path, await Task.Run(() => TextNoteFiles.ReadAsync(path, preferred: preferred, version: version))));
-            }
-            catch (Exception ex) when (ex is InvalidDataException or TextNoteFiles.FileTooLargeException)
-            {
-                lastError = ex.Message;
-                errorCount++;
-            }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-            {
-                lastError = string.Format(Strings.Drop_ReadFailed, Path.GetFileName(path));
-                errorCount++;
-            }
-        }
-
+        var batch = await ReadBatchAsync(paths, ReadImportAsync);
+        var files = batch.ValidFiles;
         if (files.Count > 0)
         {
             await FlushEditsAsync();
@@ -209,21 +224,20 @@ public sealed partial class MainWindow
             var firstOrder = _notes.Skip(index).Select(note => note.SortOrder).DefaultIfEmpty(0).Min() - files.Count;
             foreach (var (path, document) in files)
                 await RememberEncodingAsync(path, document.Encoding, document.Content);
-            var imports = files.Select(file => (file.Path, file.Document.Content,
+            var imports = files.Select(file => (file.FilePath, file.Document.Content,
                 TextNoteFiles.Fingerprint(file.Document.Content, file.Document.Encoding))).ToArray();
             var tabs = await NoteStore.ImportFilesAsync(DesktopGuid, firstOrder, imports, FileVersionKey);
             for (int i = 0; i < tabs.Length; i++)
             {
                 var (path, document) = files[i];
-                SetFileBaseline(tabs[i], path, document.Content, document.Encoding);
+                SetFileBaseline(tabs[i], path, document);
                 _notes.Insert(index++, tabs[i]);
             }
             SearchBox.Clear();
             ShowNote(tabs[0]);
         }
-        if (errorCount > 0 && lastError is not null)
-            ShowInfoToast(files.Count > 0
-                ? string.Format(Strings.Drop_PartialSuccess, files.Count, errorCount, lastError) : lastError);
+        if (batch.CombinedErrorMessage is { } message)
+            ShowInfoToast(message);
     }
 
     private async void OnSave(object? sender, RoutedEventArgs e)
@@ -238,45 +252,87 @@ public sealed partial class MainWindow
             await SaveNoteAsync(note, true);
     }
 
+    internal sealed record Saved(string Path);
+    internal sealed record SaveCancelled;
+    internal sealed record ExternalConflict(string Path);
+    internal sealed record SaveFailed(Exception Error);
+    internal union SaveResult(Saved, SaveCancelled, ExternalConflict, SaveFailed);
+
     private async Task SaveNoteAsync(NoteTab note, bool forceDialog)
     {
         await RunActionAsync(async () =>
         {
             await SelectForActionAsync(note);
             await FlushEditsAsync();
-            if (!forceDialog && note.FilePath is { } existing)
+            var result = await TrySaveFileAsync(note, forceDialog, () => PickSavePathAsync(note));
+            Action? feedback = result switch
             {
-                var content = note.Content;
-                var expected = await PreferenceStore.GetPreferenceAsync(FileVersionKey(note.Id, existing));
-                try
-                {
-                    if (string.IsNullOrEmpty(expected))
-                        throw new TextNoteFiles.SaveConflictException();
-                    var encoding = await WriteFileAsync(note, existing, content, expected);
-                    SetFileBaseline(note, existing, content, encoding);
-                }
-                catch (TextNoteFiles.SaveConflictException)
-                {
-                    SetFileBaseline(note, existing, null, _fileBaselines.TryGetValue(note, out var old) ? old.Encoding : null);
-                    ShowInfoToast(Strings.File_SaveConflict);
-                }
-                return;
-            }
-            var directory = note.FilePath is { } sourcePath ? Path.GetDirectoryName(sourcePath) : _lastSaveDirectory;
-            var suggested = directory is null ? null : await StorageProvider.TryGetFolderFromPathAsync(directory);
-            var selected = await ShowFilePickerAsync(() => StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = Strings.Ctx_SaveAs,
-                SuggestedStartLocation = suggested,
-                SuggestedFileName = note.FilePath is { } path ? Path.GetFileName(path) : MainWindowViewModel.GetDefaultFilename(note),
-                DefaultExtension = "txt",
-                FileTypeChoices = [FilePickerFileTypes.All],
-                ShowOverwritePrompt = true,
-            }));
-            if (selected?.TryGetLocalPath() is { } target)
-                await SaveNoteToPathCoreAsync(note, target);
+                Saved or SaveCancelled => null,
+                ExternalConflict => () => ShowInfoToast(Strings.File_SaveConflict),
+                SaveFailed failure => () => ReportError(failure.Error),
+            };
+            feedback?.Invoke();
         });
         FocusEditorIfIdle();
+    }
+
+    internal async Task<SaveResult> TrySaveFileAsync(NoteTab note, bool forceDialog, Func<Task<string?>> chooseTarget)
+    {
+        try
+        {
+            if (forceDialog || note.FilePath is not { } existing)
+            {
+                var target = await ShowFilePickerAsync(chooseTarget);
+                if (target is null) return new SaveCancelled();
+                await SaveNoteToPathCoreAsync(note, target);
+                return new Saved(target);
+            }
+
+            // Only a confirmed Save As may write without this note's expected version.
+            var content = note.Content;
+            var expected = await PreferenceStore.GetPreferenceAsync(FileVersionKey(note.Id, existing));
+            if (string.IsNullOrEmpty(expected))
+                return MarkConflict(note, existing);
+
+            try
+            {
+                var encoding = await WriteFileAsync(note, existing, content, expected);
+                SetFileBaseline(note, existing, new TextNoteFiles.Document(content, encoding));
+                return new Saved(existing);
+            }
+            catch (TextNoteFiles.SaveConflictException)
+            {
+                return MarkConflict(note, existing);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or
+            ArgumentException or NotSupportedException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            return new SaveFailed(ex);
+        }
+    }
+
+    private ExternalConflict MarkConflict(NoteTab note, string path)
+    {
+        _fileBaselines.TryGetValue(note, out var previous);
+        SetFileBaseline(note, path, new Conflicting(previous?.Encoding));
+        return new ExternalConflict(path);
+    }
+
+    private async Task<string?> PickSavePathAsync(NoteTab note)
+    {
+        var directory = note.FilePath is { } sourcePath ? Path.GetDirectoryName(sourcePath) : _lastSaveDirectory;
+        var suggested = directory is null ? null : await StorageProvider.TryGetFolderFromPathAsync(directory);
+        var selected = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = Strings.Ctx_SaveAs,
+            SuggestedStartLocation = suggested,
+            SuggestedFileName = note.FilePath is { } path ? Path.GetFileName(path) : MainWindowViewModel.GetDefaultFilename(note),
+            DefaultExtension = "txt",
+            FileTypeChoices = [FilePickerFileTypes.All],
+            ShowOverwritePrompt = true,
+        });
+        return selected?.TryGetLocalPath();
     }
 
     internal async Task SaveNoteToPathCoreAsync(NoteTab note, string target)
@@ -289,7 +345,7 @@ public sealed partial class MainWindow
         _lastSaveDirectory = Path.GetDirectoryName(target);
         note.FilePath = target;
         note.Name = name;
-        SetFileBaseline(note, target, content, encoding);
+        SetFileBaseline(note, target, new TextNoteFiles.Document(content, encoding));
         UpdateEditorTitle();
     }
 
@@ -330,7 +386,7 @@ public sealed partial class MainWindow
         FlushUndoSnapshot();
         Editor.Text = corrected.Content;
         CaptureEditorText();
-        SetFileBaseline(note, path, corrected.Content, encoding);
+        SetFileBaseline(note, path, corrected);
         await FlushEditsAsync();
     });
 
@@ -392,7 +448,7 @@ public sealed partial class MainWindow
         var preferred = await ReadPreferredEncodingAsync(path);
         var pathVersion = expected is null ? await PreferenceStore.GetPreferenceAsync(TextNoteFiles.EncodingKey(path)) : null;
         var fallback = source ?? TextNoteFiles.DefaultEncoding;
-        var limit = FileInspectionLimit(Math.Max(content.Length, baseline?.Content?.Length ?? 0));
+        var limit = FileInspectionLimit(Math.Max(content.Length, baseline?.ContentLength ?? 0));
         var encoding = await Task.Run(() => TextNoteFiles.WriteAsync(path, content, fallback, limit, preferred,
             expectedFingerprint: expected, allowNewFileUtf8: expected is null, encodingVersion: pathVersion));
         if (expected is not null) await RememberFileVersionAsync(note, path, content, encoding);

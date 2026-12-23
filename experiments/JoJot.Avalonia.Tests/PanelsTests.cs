@@ -279,6 +279,51 @@ public sealed class PanelsTests
     }
 
     [AvaloniaFact]
+    public async Task SwitchingPanelsCancelsCaptureAndOrphanRefreshDismissesOnlyRecovery()
+    {
+        var previousShortcuts = MainWindow.Shortcuts;
+        var previousSessions = MainWindow.OrphanSessionGuids;
+        var pauses = new List<bool>();
+        MainWindow.Shortcuts = new HotkeySession(() => ShortcutBinding.Default.Display, (_, _) => Task.FromResult(true), pauses.Add);
+        MainWindow.OrphanSessionGuids = () => ["unowned"];
+        try
+        {
+            await using var fixture = new MainWindowTests.WindowFixture();
+            var window = fixture.Open();
+            await window.Ready;
+            await SessionStore.CreateSessionAsync("unowned", "Old desktop", 1);
+            await NoteStore.InsertNoteAsync("unowned", "Old note", "Text", false, 1);
+            var panel = window.FindControl<Border>("PanelHost")!;
+            ClickMenu(window, "PreferencesMenuItem");
+            await MainWindowTests.WaitForAsync(() => panel.GetVisualDescendants().OfType<HotkeyRecorder>().Any(), "recorder");
+            var recorder = panel.GetVisualDescendants().OfType<HotkeyRecorder>().Single();
+            Click(FindButton(panel, Strings.Pref_HotkeyRecord));
+            Assert.True(recorder.IsRecording);
+            ClickMenu(window, "CleanupMenuItem");
+            await MainWindowTests.WaitForAsync(() => panel.GetVisualDescendants().OfType<CheckBox>().Any(), "cleanup filters");
+            Assert.False(recorder.IsRecording);
+            Assert.Equal(new[] { true, false }, pauses);
+            var cleanup = panel.Child;
+            window.NotifyOrphansChanged();
+            Assert.True(panel.IsVisible);
+            Assert.Same(cleanup, panel.Child);
+            ClickMenu(window, "CleanupMenuItem");
+            Assert.False(panel.IsVisible);
+            ClickMenu(window, "RecoveryMenuItem");
+            await MainWindowTests.WaitForAsync(() => panel.GetVisualDescendants().OfType<TextBlock>()
+                .Any(text => text.Text == "Old desktop"), "recovery preview");
+            window.NotifyOrphansChanged();
+            Assert.False(panel.IsVisible);
+            Assert.Null(panel.Child);
+        }
+        finally
+        {
+            MainWindow.OrphanSessionGuids = previousSessions;
+            MainWindow.Shortcuts = previousShortcuts;
+        }
+    }
+
+    [AvaloniaFact]
     public async Task ShortcutRecordingIgnoresUnmodifiedKeysAndCancelsWithEscape()
     {
         var previous = MainWindow.Shortcuts;

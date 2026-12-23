@@ -30,7 +30,7 @@ public sealed partial class MainWindow
 
     private async Task ShowCleanupAsync()
     {
-        var panel = TogglePanel("cleanup", Strings.Cleanup_Header);
+        var panel = TogglePanel(PanelKind.Cleanup, Strings.Cleanup_Header);
         if (panel is null)
             return;
 
@@ -234,13 +234,13 @@ public sealed partial class MainWindow
     internal void NotifyOrphansChanged()
     {
         UpdateOrphanBadge();
-        if (_currentPanel == "recovery")
+        if (_currentPanel == PanelKind.Recovery)
             DismissSidePanel();
     }
 
     private void ShowRecovery() => _ = RunPanelActionAsync(async () =>
     {
-        var body = TogglePanel("recovery", Strings.Recovery_Header)?.Body;
+        var body = TogglePanel(PanelKind.Recovery, Strings.Recovery_Header)?.Body;
         if (body is not null)
             await LoadRecoveryPanelAsync(body);
     });

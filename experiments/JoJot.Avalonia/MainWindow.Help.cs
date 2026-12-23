@@ -12,7 +12,7 @@ public sealed partial class MainWindow
 {
     private void ShowHelp()
     {
-        var body = TogglePanel("help", Strings.Help_Title)?.Body;
+        var body = TogglePanel(PanelKind.Help, Strings.Help_Title)?.Body;
         if (body is null)
             return;
 

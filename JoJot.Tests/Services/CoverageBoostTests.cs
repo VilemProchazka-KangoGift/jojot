@@ -396,8 +396,8 @@ public class FileDropServiceCoverageBoostTests
             await File.WriteAllBytesAsync(tempFile, new byte[600 * 1024]);
 
             var result = await FileDropService.ValidateFileAsync(tempFile);
-            result.IsValid.Should().BeFalse();
-            result.ErrorMessage.Should().Contain("too large");
+            var failure = Assert.IsType<FileDropService.RejectedFile>(result.Value);
+            failure.ErrorMessage.Should().Contain("too large");
         }
         finally
         {
@@ -417,8 +417,8 @@ public class FileDropServiceCoverageBoostTests
             await File.WriteAllBytesAsync(tempFile, data);
 
             var result = await FileDropService.ValidateFileAsync(tempFile);
-            result.IsValid.Should().BeFalse();
-            result.ErrorMessage.Should().Contain("binary content");
+            var failure = Assert.IsType<FileDropService.RejectedFile>(result.Value);
+            failure.ErrorMessage.Should().Contain("binary content");
         }
         finally
         {
@@ -430,8 +430,8 @@ public class FileDropServiceCoverageBoostTests
     public async Task ValidateFile_NonexistentFile_ReturnsError()
     {
         var result = await FileDropService.ValidateFileAsync(@"C:\nonexistent\path\file.txt");
-        result.IsValid.Should().BeFalse();
-        result.ErrorMessage.Should().Contain("Failed to read");
+        var failure = Assert.IsType<FileDropService.RejectedFile>(result.Value);
+        failure.ErrorMessage.Should().Contain("Failed to read");
     }
 
     [Fact]
@@ -443,9 +443,9 @@ public class FileDropServiceCoverageBoostTests
             await File.WriteAllTextAsync(tempFile, "Hello world");
 
             var result = await FileDropService.ValidateFileAsync(tempFile);
-            result.IsValid.Should().BeTrue();
-            result.Content.Should().Be("Hello world");
-            result.FileName.Should().Be(Path.GetFileName(tempFile));
+            var file = Assert.IsType<FileDropService.OpenedFile<string>>(result.Value);
+            file.Document.Should().Be("Hello world");
+            file.FileName.Should().Be(Path.GetFileName(tempFile));
         }
         finally
         {
@@ -464,8 +464,8 @@ public class FileDropServiceCoverageBoostTests
             await File.WriteAllTextAsync(tempFile, content);
 
             var result = await FileDropService.ValidateFileAsync(tempFile);
-            result.IsValid.Should().BeTrue();
-            result.Content.Should().Be(content);
+            var file = Assert.IsType<FileDropService.OpenedFile<string>>(result.Value);
+            file.Document.Should().Be(content);
         }
         finally
         {
@@ -484,7 +484,7 @@ public class FileDropServiceCoverageBoostTests
             await File.WriteAllTextAsync(tempFile, content);
 
             var result = await FileDropService.ValidateFileAsync(tempFile);
-            result.IsValid.Should().BeTrue();
+            Assert.IsType<FileDropService.OpenedFile<string>>(result.Value);
         }
         finally
         {

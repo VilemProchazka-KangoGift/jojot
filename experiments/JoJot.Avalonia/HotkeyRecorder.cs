@@ -13,43 +13,55 @@ namespace JoJot.AvaloniaExperiment;
 internal sealed class HotkeySession(Func<ShortcutKeys> current, Func<Key, KeyModifiers, Task<bool>>? record = null,
     Action<bool>? pause = null)
 {
-    private HotkeyRecorder? _owner;
-    private bool _saving;
+    private sealed record Idle;
+    private sealed record Recording(HotkeyRecorder Owner);
+    private sealed record Saving;
+    private union SessionState(Idle, Recording, Saving);
+
+    private SessionState _state = new Idle();
     internal event Action? Changed;
     internal ShortcutKeys Current => current();
     internal bool Available => record is not null;
-    internal bool IsRecording(HotkeyRecorder recorder) => _owner == recorder;
-    internal bool CanRecord(HotkeyRecorder recorder) => Available && !_saving && (_owner is null || _owner == recorder);
+    internal bool IsRecording(HotkeyRecorder recorder) => _state is Recording capture && capture.Owner == recorder;
+    internal bool CanRecord(HotkeyRecorder recorder) => _state switch
+    {
+        Idle => Available,
+        Recording capture => capture.Owner == recorder,
+        Saving => false,
+    };
+
     internal void Refresh() => Changed?.Invoke();
 
     internal void Start(HotkeyRecorder recorder)
     {
-        if (!CanRecord(recorder) || _owner is not null) return;
-        _owner = recorder;
+        if (!Available || _state is not Idle) return;
+        _state = new Recording(recorder);
         pause?.Invoke(true);
         Refresh();
     }
 
     internal void Cancel(HotkeyRecorder recorder)
     {
-        if (_owner != recorder) return;
-        _owner = null;
+        if (!IsRecording(recorder)) return;
+        _state = new Idle();
         pause?.Invoke(false);
         Refresh();
     }
 
     internal async Task<bool> SaveAsync(HotkeyRecorder recorder, Key key, KeyModifiers modifiers)
     {
-        if (_owner != recorder || record is null) return false;
-        _saving = true;
+        if (!IsRecording(recorder) || record is null) return false;
+        // Go directly to Saving before unpausing or notifying any window.
+        _state = new Saving();
         try
         {
-            Cancel(recorder);
+            pause?.Invoke(false);
+            Refresh();
             return await record(key, modifiers);
         }
         finally
         {
-            _saving = false;
+            _state = new Idle();
             Refresh();
         }
     }

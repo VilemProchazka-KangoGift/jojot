@@ -93,6 +93,7 @@ public class IpcMessageTests
         var msg = JsonSerializer.Deserialize(json, IpcMessageContext.Default.IpcMessage);
 
         msg.Should().BeOfType<ActivateCommand>();
+        JsonSerializer.Serialize(msg!, IpcMessageContext.Default.IpcMessage).Should().Be(json);
     }
 
     [Fact]
@@ -105,6 +106,7 @@ public class IpcMessageTests
         var cmd = (NewTabCommand)msg!;
         cmd.InitialContent.Should().Be("test");
         cmd.DesktopGuid.Should().Be("d1");
+        JsonSerializer.Serialize(msg!, IpcMessageContext.Default.IpcMessage).Should().Be(json);
     }
 
     [Fact]
@@ -115,6 +117,17 @@ public class IpcMessageTests
 
         msg.Should().BeOfType<ShowDesktopCommand>();
         ((ShowDesktopCommand)msg!).DesktopGuid.Should().Be("xyz");
+        JsonSerializer.Serialize(msg!, IpcMessageContext.Default.IpcMessage).Should().Be(json);
+    }
+
+    [Fact]
+    public void NewTabCommand_AcceptsLegacyMessageWithOmittedOptionalFields()
+    {
+        var type = IpcMessageContext.Default.IpcMessage;
+        var msg = JsonSerializer.Deserialize("""{"action":"new-tab"}""", type);
+        msg.Should().Be(new NewTabCommand());
+        JsonSerializer.Serialize(msg!, type).Should().Be(
+            """{"action":"new-tab","InitialContent":null,"DesktopGuid":null}""");
     }
 
     // ─── Record equality ──────────────────────────────────────────────

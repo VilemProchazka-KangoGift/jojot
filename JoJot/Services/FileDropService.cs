@@ -15,23 +15,16 @@ public static class FileDropService
     /// <summary>Number of bytes to read for binary content inspection.</summary>
     private const int InspectionBufferSize = 8192;
 
-    /// <summary>
-    /// Result of validating a single dropped file.
-    /// </summary>
-    /// <param name="IsValid">Whether the file passed validation.</param>
-    /// <param name="FileName">The file name (without path).</param>
-    /// <param name="FilePath">Absolute file path; <c>null</c> on error.</param>
-    /// <param name="Content">The text content if valid; <c>null</c> otherwise.</param>
-    /// <param name="ErrorMessage">Describes why validation failed; <c>null</c> if valid.</param>
-    public record FileDropResult(bool IsValid, string FileName, string? FilePath, string? Content, string? ErrorMessage);
+    public sealed record OpenedFile<T>(string FilePath, T Document) where T : notnull
+    {
+        public string FileName => Path.GetFileName(FilePath);
+    }
 
-    /// <summary>
-    /// Summary of processing multiple dropped files.
-    /// </summary>
-    /// <param name="ValidFiles">Files that passed validation.</param>
-    /// <param name="ErrorCount">Number of files that failed validation.</param>
-    /// <param name="CombinedErrorMessage">Aggregate error message for toast display; <c>null</c> if no errors.</param>
-    public record FileDropSummary(List<FileDropResult> ValidFiles, int ErrorCount, string? CombinedErrorMessage);
+    public sealed record RejectedFile(string FileName, string ErrorMessage);
+    public union FileDropResult<T>(OpenedFile<T>, RejectedFile) where T : notnull;
+
+    public sealed record FileDropSummary<T>(IReadOnlyList<OpenedFile<T>> ValidFiles, int ErrorCount,
+        string? CombinedErrorMessage) where T : notnull;
 
     /// <summary>
     /// Checks a byte buffer for binary content indicators.
@@ -71,7 +64,7 @@ public static class FileDropService
     /// </summary>
     /// <param name="filePath">Absolute path to the file to validate.</param>
     /// <param name="cancellationToken">Cancellation token for async operations.</param>
-    public static async Task<FileDropResult> ValidateFileAsync(string filePath, CancellationToken cancellationToken = default)
+    public static async Task<FileDropResult<string>> ValidateFileAsync(string filePath, CancellationToken cancellationToken = default)
     {
         var fileName = Path.GetFileName(filePath);
 
@@ -81,7 +74,7 @@ public static class FileDropService
 
             if (fileInfo.Length > MaxFileSizeBytes)
             {
-                return new FileDropResult(false, fileName, null, null, string.Format(Strings.Drop_TooLarge, fileName));
+                return new RejectedFile(fileName, string.Format(Strings.Drop_TooLarge, fileName));
             }
 
             // Content inspection: read first 8 KB for binary check
@@ -91,27 +84,27 @@ public static class FileDropService
                 int bytesRead = await fs.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
                 if (IsBinaryContent(buffer, bytesRead))
                 {
-                    return new FileDropResult(false, fileName, null, null, string.Format(Strings.Drop_Binary, fileName));
+                    return new RejectedFile(fileName, string.Format(Strings.Drop_Binary, fileName));
                 }
             }
 
             var content = await File.ReadAllTextAsync(filePath, cancellationToken).ConfigureAwait(false);
-            return new FileDropResult(true, fileName, filePath, content, null);
+            return new OpenedFile<string>(filePath, content);
         }
         catch (UnauthorizedAccessException)
         {
             LogService.Error("File drop: access denied for {FilePath}", filePath);
-            return new FileDropResult(false, fileName, null, null, string.Format(Strings.Drop_ReadFailed, fileName));
+            return new RejectedFile(fileName, string.Format(Strings.Drop_ReadFailed, fileName));
         }
         catch (IOException ex)
         {
             LogService.Error("File drop: IO error for {FilePath}", filePath, ex);
-            return new FileDropResult(false, fileName, null, null, string.Format(Strings.Drop_ReadFailed, fileName));
+            return new RejectedFile(fileName, string.Format(Strings.Drop_ReadFailed, fileName));
         }
         catch (Exception ex)
         {
             LogService.Error("File drop: unexpected error for {FilePath}", filePath, ex);
-            return new FileDropResult(false, fileName, null, null, string.Format(Strings.Drop_ReadFailed, fileName));
+            return new RejectedFile(fileName, string.Format(Strings.Drop_ReadFailed, fileName));
         }
     }
 
@@ -122,39 +115,36 @@ public static class FileDropService
     /// </summary>
     /// <param name="filePaths">Array of file paths to process.</param>
     /// <param name="cancellationToken">Cancellation token for async operations.</param>
-    public static async Task<FileDropSummary> ProcessDroppedFilesAsync(string[] filePaths, CancellationToken cancellationToken = default)
+    public static Task<FileDropSummary<string>> ProcessDroppedFilesAsync(string[] filePaths, CancellationToken cancellationToken = default) =>
+        ReadBatchAsync(filePaths, path => ValidateFileAsync(path, cancellationToken));
+
+    // The editor keeps encoding information with the text. Both readers share ordering and partial-success rules.
+    internal static async Task<FileDropSummary<T>> ReadBatchAsync<T>(string[] paths, Func<string, Task<FileDropResult<T>>> read)
+        where T : notnull
     {
-        List<FileDropResult> validFiles = [];
+        List<OpenedFile<T>> validFiles = [];
         int errorCount = 0;
         string? lastError = null;
-
-        foreach (var path in filePaths)
+        foreach (var path in paths)
         {
-            var result = await ValidateFileAsync(path, cancellationToken).ConfigureAwait(false);
-            if (result.IsValid)
+            var result = await read(path).ConfigureAwait(false);
+            switch (result)
             {
-                validFiles.Add(result);
-            }
-            else
-            {
-                errorCount++;
-                lastError = result.ErrorMessage;
+                case OpenedFile<T> file:
+                    validFiles.Add(file);
+                    break;
+                case RejectedFile failure:
+                    errorCount++;
+                    lastError = failure.ErrorMessage;
+                    break;
+                case null:
+                    throw new InvalidOperationException("The file reader returned an empty result.");
             }
         }
 
-        string? combinedMessage = null;
-        if (errorCount > 0)
-        {
-            if (validFiles.Count > 0)
-            {
-                combinedMessage = string.Format(Strings.Drop_PartialSuccess, validFiles.Count, errorCount, lastError);
-            }
-            else
-            {
-                combinedMessage = lastError;
-            }
-        }
-
-        return new FileDropSummary(validFiles, errorCount, combinedMessage);
+        var message = errorCount > 0 && validFiles.Count > 0
+            ? string.Format(Strings.Drop_PartialSuccess, validFiles.Count, errorCount, lastError)
+            : lastError;
+        return new FileDropSummary<T>(validFiles, errorCount, message);
     }
 }

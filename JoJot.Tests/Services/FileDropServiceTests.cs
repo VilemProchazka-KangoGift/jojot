@@ -60,10 +60,9 @@ public class FileDropServiceTests
             await File.WriteAllTextAsync(path, "Hello, world!");
             var result = await FileDropService.ValidateFileAsync(path);
 
-            result.IsValid.Should().BeTrue();
-            result.Content.Should().Be("Hello, world!");
-            result.FileName.Should().Be(Path.GetFileName(path));
-            result.ErrorMessage.Should().BeNull();
+            var file = Assert.IsType<FileDropService.OpenedFile<string>>(result.Value);
+            file.Document.Should().Be("Hello, world!");
+            file.FileName.Should().Be(Path.GetFileName(path));
         }
         finally
         {
@@ -82,8 +81,8 @@ public class FileDropServiceTests
             await File.WriteAllBytesAsync(path, new byte[600 * 1024]);
             var result = await FileDropService.ValidateFileAsync(path);
 
-            result.IsValid.Should().BeFalse();
-            result.ErrorMessage.Should().Contain("too large");
+            var failure = Assert.IsType<FileDropService.RejectedFile>(result.Value);
+            failure.ErrorMessage.Should().Contain("too large");
         }
         finally
         {
@@ -103,8 +102,8 @@ public class FileDropServiceTests
             await File.WriteAllBytesAsync(path, binary);
             var result = await FileDropService.ValidateFileAsync(path);
 
-            result.IsValid.Should().BeFalse();
-            result.ErrorMessage.Should().Contain("binary");
+            var failure = Assert.IsType<FileDropService.RejectedFile>(result.Value);
+            failure.ErrorMessage.Should().Contain("binary");
         }
         finally
         {
@@ -118,8 +117,8 @@ public class FileDropServiceTests
         LogService.InitializeNoop();
         var result = await FileDropService.ValidateFileAsync(@"C:\nonexistent_file_12345.txt");
 
-        result.IsValid.Should().BeFalse();
-        result.ErrorMessage.Should().Contain("Failed to read");
+        var failure = Assert.IsType<FileDropService.RejectedFile>(result.Value);
+        failure.ErrorMessage.Should().Contain("Failed to read");
     }
 
     // ─── ProcessDroppedFilesAsync ──────────────────────────────────────

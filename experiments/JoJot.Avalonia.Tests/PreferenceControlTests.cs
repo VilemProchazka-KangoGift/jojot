@@ -122,6 +122,80 @@ public sealed class PreferenceControlTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailedSaveReleasesBothWindowsWithoutAllowingAnotherCaptureMidSave(bool throws)
+    {
+        var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pauses = new List<bool>();
+        var attempts = 0;
+        var session = new HotkeySession(() => new ShortcutKeys("Ctrl", "K"), (_, _) =>
+        {
+            attempts++;
+            return result.Task;
+        }, pauses.Add);
+        var conflicts = 0;
+        Task? save = null;
+        HotkeyRecorder Recorder() => new(session, action => save = action(), () => conflicts++);
+        var first = Recorder();
+        var second = Recorder();
+        var left = new Window { Content = first };
+        var right = new Window { Content = second };
+        var states = new List<(bool Capturing, bool FirstEnabled, bool SecondEnabled)>();
+        session.Changed += () => states.Add((first.IsRecording, session.CanRecord(first), session.CanRecord(second)));
+        try
+        {
+            left.Show();
+            right.Show();
+            var owner = first.Children.OfType<Button>().Single();
+            var observer = second.Children.OfType<Button>().Single();
+            Click(owner);
+            session.Start(second);
+            session.Cancel(second);
+            Assert.False(await session.SaveAsync(second, Key.F1, KeyModifiers.Control));
+            Assert.True(first.IsRecording);
+            Assert.False(second.IsRecording);
+            Assert.Equal(0, attempts);
+            Assert.True(first.HandleKey(new KeyEventArgs { Key = Key.F9, KeyModifiers = KeyModifiers.Control }));
+            Assert.False(first.IsRecording);
+            Assert.False(owner.IsEnabled);
+            Assert.False(observer.IsEnabled);
+            session.Cancel(first);
+            session.Start(second);
+            Assert.False(second.IsRecording);
+            Assert.False(await session.SaveAsync(first, Key.F2, KeyModifiers.Control));
+            Assert.Equal(1, attempts);
+            if (throws)
+            {
+                result.SetException(new IOException("Simulated shortcut save failure"));
+                await Assert.ThrowsAsync<IOException>(() => save!);
+            }
+            else
+            {
+                result.SetResult(false);
+                await save!;
+            }
+            Assert.Equal(throws ? 0 : 1, conflicts);
+            Assert.Equal(new[] { (true, true, false), (false, false, false), (false, true, true) }, states);
+            Assert.True(owner.IsEnabled);
+            Assert.True(observer.IsEnabled);
+            Assert.Equal("Ctrl + K", AutomationProperties.GetName(second.Children.OfType<WrapPanel>().Single()));
+            Click(observer);
+            Assert.True(second.IsRecording);
+            Click(observer);
+            Assert.False(second.IsRecording);
+            Assert.True(owner.IsEnabled);
+            Assert.Equal(new[] { true, false, true, false }, pauses);
+        }
+        finally
+        {
+            result.TrySetResult(false);
+            left.Close();
+            right.Close();
+        }
+    }
+
     [AvaloniaFact]
     public void SegmentsRetainLastSuccessfulSelectionIfSavingFails()
     {

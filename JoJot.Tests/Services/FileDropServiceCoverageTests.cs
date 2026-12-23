@@ -58,6 +58,14 @@ public class FileDropServiceCoverageTests
     // ─── ProcessDroppedFilesAsync ───────────────────────────────────
 
     [Fact]
+    public async Task ReadBatch_RejectsAnUninitializedResult()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            FileDropService.ReadBatchAsync<string>(["draft.txt"],
+                _ => Task.FromResult(default(FileDropService.FileDropResult<string>))));
+    }
+
+    [Fact]
     public async Task ProcessDroppedFiles_EmptyArray_ReturnsEmptySummary()
     {
         var summary = await FileDropService.ProcessDroppedFilesAsync([]);
@@ -89,8 +97,9 @@ public class FileDropServiceCoverageTests
         {
             // Empty file (0 bytes) — should pass binary check
             var result = await FileDropService.ValidateFileAsync(tempFile);
-            result.IsValid.Should().BeTrue();
-            result.Content.Should().Be("");
+            var file = Assert.IsType<FileDropService.OpenedFile<string>>(result.Value);
+            file.FilePath.Should().Be(tempFile);
+            file.Document.Should().Be("");
         }
         finally
         {

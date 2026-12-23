@@ -185,37 +185,55 @@ internal sealed class ExperimentApp : Application
             if (!IsDesktopUnavailable(guid) && _pendingActivations.Remove(guid))
                 WindowActivation.Activate(GetOrCreateWindow(guid));
 
+        DrainPendingCommands(PendingCommands, VirtualDesktop.GetCurrentDesktopOrDefault, IsDesktopUnavailable, route =>
+        {
+            var window = GetOrCreateWindow(route.Desktop);
+            if (route.ShouldSwitchDesktop(window.PlacementUnverified))
+                VirtualDesktop.TrySwitchToDesktop(route.Desktop);
+            WindowActivation.Activate(window);
+            if (route.NewTab is { } tab) window.RequestNewTab(tab.InitialContent);
+        });
+    }
+
+    internal readonly record struct IpcRoute(string Desktop, IpcMessage Command)
+    {
+        internal NewTabCommand? NewTab => Command as NewTabCommand;
+        internal bool ShouldSwitchDesktop(bool placementUnverified) =>
+            Command is NewTabCommand or ShowDesktopCommand && Desktop != "default" && !placementUnverified;
+    }
+
+    internal static void DrainPendingCommands(Queue<IpcMessage> pending, Func<string> currentDesktop,
+        Func<string, bool> isUnavailable, Action<IpcRoute> dispatch)
+    {
         // Visit each queued command once. A closing owner must not consume
         // new-tab requests or prevent unrelated desktops from receiving theirs.
         int remaining;
-        lock (CommandLock) remaining = PendingCommands.Count;
+        lock (CommandLock) remaining = pending.Count;
         while (remaining-- > 0)
         {
             IpcMessage message;
             lock (CommandLock)
             {
-                if (!PendingCommands.TryDequeue(out message!))
+                if (!pending.TryDequeue(out message!))
                     return;
             }
             var desktop = message switch
             {
-                NewTabCommand { DesktopGuid: { Length: > 0 } guid } => guid,
+                ActivateCommand => currentDesktop(),
                 ShowDesktopCommand show => show.DesktopGuid,
-                _ => VirtualDesktop.GetCurrentDesktopOrDefault()
+                NewTabCommand tab => tab.DesktopGuid is { Length: > 0 } guid ? guid : currentDesktop(),
             };
+            var route = new IpcRoute(desktop, message);
             lock (CommandLock)
             {
-                if (IsDesktopUnavailable(desktop))
+                if (isUnavailable(route.Desktop))
                 {
-                    PendingCommands.Enqueue(message is NewTabCommand tab ? tab with { DesktopGuid = desktop } : message);
+                    // A retry keeps the original tab destination. Activate follows the current desktop.
+                    pending.Enqueue(route.NewTab is { } retry ? retry with { DesktopGuid = route.Desktop } : message);
                     continue;
                 }
             }
-            var window = GetOrCreateWindow(desktop);
-            if (message is NewTabCommand or ShowDesktopCommand && desktop != "default" && !window.PlacementUnverified)
-                VirtualDesktop.TrySwitchToDesktop(desktop);
-            WindowActivation.Activate(window);
-            if (message is NewTabCommand newTab) window.RequestNewTab(newTab.InitialContent);
+            dispatch(route);
         }
     }
 

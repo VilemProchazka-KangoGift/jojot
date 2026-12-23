@@ -135,10 +135,9 @@ public class FileDropServiceEdgeCaseTests
         {
             await File.WriteAllTextAsync(tempFile, "Hello, world!");
             var result = await FileDropService.ValidateFileAsync(tempFile);
-            result.IsValid.Should().BeTrue();
-            result.Content.Should().Be("Hello, world!");
-            result.FileName.Should().Be(Path.GetFileName(tempFile));
-            result.ErrorMessage.Should().BeNull();
+            var file = Assert.IsType<FileDropService.OpenedFile<string>>(result.Value);
+            file.Document.Should().Be("Hello, world!");
+            file.FileName.Should().Be(Path.GetFileName(tempFile));
         }
         finally
         {
@@ -154,8 +153,8 @@ public class FileDropServiceEdgeCaseTests
         {
             await File.WriteAllBytesAsync(tempFile, [0x00, 0x01, 0x02]);
             var result = await FileDropService.ValidateFileAsync(tempFile);
-            result.IsValid.Should().BeFalse();
-            result.ErrorMessage.Should().Contain("binary content");
+            var failure = Assert.IsType<FileDropService.RejectedFile>(result.Value);
+            failure.ErrorMessage.Should().Contain("binary content");
         }
         finally
         {
@@ -173,8 +172,8 @@ public class FileDropServiceEdgeCaseTests
             var bigContent = new string('A', 501 * 1024);
             await File.WriteAllTextAsync(tempFile, bigContent);
             var result = await FileDropService.ValidateFileAsync(tempFile);
-            result.IsValid.Should().BeFalse();
-            result.ErrorMessage.Should().Contain("too large");
+            var failure = Assert.IsType<FileDropService.RejectedFile>(result.Value);
+            failure.ErrorMessage.Should().Contain("too large");
         }
         finally
         {
@@ -186,8 +185,8 @@ public class FileDropServiceEdgeCaseTests
     public async Task ValidateFile_NonexistentFile_IsInvalid()
     {
         var result = await FileDropService.ValidateFileAsync(@"C:\nonexistent\fakefile.txt");
-        result.IsValid.Should().BeFalse();
-        result.ErrorMessage.Should().Contain("Failed to read");
+        var failure = Assert.IsType<FileDropService.RejectedFile>(result.Value);
+        failure.ErrorMessage.Should().Contain("Failed to read");
     }
 
     [Fact]

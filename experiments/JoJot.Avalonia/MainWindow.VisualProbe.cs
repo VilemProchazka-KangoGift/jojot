@@ -104,7 +104,7 @@ public sealed partial class MainWindow
             await NoteStore.InsertNoteAsync(createdOrphan, "Recovered note", "A note from a previous desktop.", false, 0);
             var probeOrphan = createdOrphan;
             OrphanSessionGuids = () => [probeOrphan];
-            if (TogglePanel("recovery", Strings.Recovery_Header)?.Body is { } recovery)
+            if (TogglePanel(PanelKind.Recovery, Strings.Recovery_Header)?.Body is { } recovery)
                 await LoadRecoveryPanelAsync(recovery);
             await CaptureWindowAsync(directory, "recovery.png");
             DismissSidePanel();

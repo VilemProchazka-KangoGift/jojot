@@ -60,10 +60,10 @@ public sealed partial class MainWindow
         DismissSidePanel();
         switch (panel)
         {
-            case "preferences": await ShowPreferencesAsync(); break;
-            case "cleanup": await ShowCleanupAsync(); break;
-            case "recovery": ShowRecovery(); break;
-            case "help": ShowHelp(); break;
+            case PanelKind.Preferences: await ShowPreferencesAsync(); break;
+            case PanelKind.Cleanup: await ShowCleanupAsync(); break;
+            case PanelKind.Recovery: ShowRecovery(); break;
+            case PanelKind.Help: ShowHelp(); break;
         }
     }
 

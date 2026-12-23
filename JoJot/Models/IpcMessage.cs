@@ -10,7 +10,7 @@ namespace JoJot.Models;
 [JsonDerivedType(typeof(ActivateCommand), "activate")]
 [JsonDerivedType(typeof(NewTabCommand), "new-tab")]
 [JsonDerivedType(typeof(ShowDesktopCommand), "show-desktop")]
-public abstract record IpcMessage;
+public closed record IpcMessage;
 
 /// <summary>
 /// Activates the existing JoJot window and brings it to the foreground.
