@@ -1,6 +1,6 @@
-# JoJot Avalonia NativeAOT experiment
+# JoJot Avalonia builds and historical comparisons
 
-The Avalonia candidate reuses JoJot's production SQLite stores, schema, and migrations. It implements the tabbed editor, autosave, undo, file-backed notes, maintenance panels, preferences and localization, plus Windows IPC, hotkeys, virtual desktop sessions and move recovery. The parity matrix tracks evidence and outstanding desktop checks by feature. [Parity status](PARITY.md)
+Avalonia is the sole JoJot application. See [build and test commands](../README.md#build-from-source) and [release packaging](../installer/README.md). The comparisons below use historical WPF releases to check migration compatibility and startup performance. [Parity status](PARITY.md)
 
 ## Build
 

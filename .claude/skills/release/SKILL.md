@@ -14,19 +14,16 @@ Build a release of JoJot: bump the version in csproj and installer script, run `
 
 If `the argument you were invoked with (the text after /release)` is provided, use it as the new version (expected format: `YYYY.M.N`, e.g. `2026.3.2`).
 
-If no argument is provided, read the current version from `JoJot/JoJot.csproj` and ask the user what the new version should be.
+If no argument is provided, read the current version from `experiments/JoJot.Avalonia/JoJot.Avalonia.csproj` and ask the user what the new version should be.
 
 ## 2. Bump version in both files
 
-Update **`JoJot/JoJot.csproj`**:
-- `<Version>` → new version
-- `<AssemblyVersion>` → new version + `.0` suffix (e.g. `2026.3.2.0`)
-- `<FileVersion>` → same as AssemblyVersion
+Update `<Version>` in **`experiments/JoJot.Avalonia/JoJot.Avalonia.csproj`**. The SDK derives the assembly and file versions from it.
 
 Update **`installer/jojot.iss`**:
 - `AppVersion=` → new version
 - `AppVerName=JoJot ` → new version
-- `OutputBaseFilename=JoJot-` → `JoJot-{version}-Setup`
+- Update both output filenames, preserving the `-Windows-arm64-Setup` and `-Setup` suffixes
 - Comment line with output path → update to match
 
 ## 3. Publish the application
@@ -34,10 +31,10 @@ Update **`installer/jojot.iss`**:
 Run from the repo root:
 
 ```
-dotnet publish JoJot/JoJot.csproj -c Release -r win-x64 --self-contained
+dotnet publish experiments/JoJot.Avalonia -c Release -r win-x64 --self-contained -p:PublishAot=true -p:JoJotProduction=true -o .local/release/win-x64
 ```
 
-This produces the multi-file publish output that the Inno Setup script expects at `JoJot/bin/Release/net10.0-windows/win-x64/publish/`.
+Use a fresh output directory for each release. For other requested architectures or platforms follow `installer/README.md`.
 
 If the build fails, stop and report the error.
 
@@ -46,7 +43,7 @@ If the build fails, stop and report the error.
 Run the Inno Setup compiler:
 
 ```
-"/c/Users/vproc/AppData/Local/Programs/Inno Setup 6/ISCC.exe" installer/jojot.iss
+& "$env:LOCALAPPDATA/Programs/Inno Setup 6/ISCC.exe" "/DPublishDir=$PWD/.local/release/win-x64" installer/jojot.iss
 ```
 
 The output will be at `installer/output/JoJot-{version}-Setup.exe`.

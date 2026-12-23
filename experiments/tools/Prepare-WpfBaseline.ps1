@@ -15,7 +15,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Could not resolve release $ReleaseTag."
 }
 $commit | Set-Content -LiteralPath (Join-Path $root 'wpf-release-commit.txt')
-git -C $repo archive --format=zip -o $archive $commit .editorconfig JoJot
+git -C $repo archive --format=zip -o $archive $commit .editorconfig JoJot JoJot.Benchmarks/Program.cs JoJot.Benchmarks/StartupDatabase.cs JoJot.Benchmarks/JoJot.Benchmarks.csproj
 if ($LASTEXITCODE -ne 0) {
     throw "Could not export release $ReleaseTag."
 }
@@ -24,7 +24,6 @@ Expand-Archive -LiteralPath $archive -DestinationPath $source
 
 $tools = (New-Item -ItemType Directory -Path (Join-Path $root 'probe-tools')).FullName
 $benchmark = Join-Path $repo 'JoJot.Benchmarks'
-Copy-Item -Path (Join-Path $benchmark '*.cs'), (Join-Path $benchmark '*.csproj') -Destination $tools
 Copy-Item -LiteralPath (Join-Path $benchmark 'Compare-Startup.ps1') -Destination $tools
 $probeTemplate = Get-Content -LiteralPath (Join-Path $benchmark 'StartupProbe.cs.txt') -Raw
 $probeTemplate = $probeTemplate.Replace('    internal static IpcService.SendResult RejectSecondInstance()', @"

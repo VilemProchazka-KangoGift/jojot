@@ -1,6 +1,6 @@
 # JoJot release packages
 
-Use the .NET 11 SDK and the release version from `JoJot/JoJot.csproj`. Run these commands from the repository root.
+Use the .NET 11 SDK and the release version from `experiments/JoJot.Avalonia/JoJot.Avalonia.csproj`. Run these commands from the repository root.
 
 ## Windows
 

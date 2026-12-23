@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string] $Baseline,
-    [string] $Candidate = (Join-Path $PSScriptRoot '..'),
+    [string] $Candidate,
     [string] $Dotnet = 'dotnet',
     [string] $PackageSource,
     [string] $OutputRoot = (Join-Path $PSScriptRoot '..' '.local' 'startup-benchmark'),
@@ -19,8 +19,8 @@ $ErrorActionPreference = 'Stop'
 if ($ControlGeometry -and -not $WindowProfile) {
     throw '-ControlGeometry requires -WindowProfile.'
 }
-if (-not $Baseline -and -not $PreparedRun) {
-    throw 'Supply -Baseline when building a new comparison.'
+if (-not $PreparedRun -and (-not $Baseline -or -not $Candidate)) {
+    throw 'Supply -Baseline and -Candidate source trees from historical WPF releases.'
 }
 $publishRoot = if ($PreparedRun) {
     (Resolve-Path -LiteralPath $PreparedRun).Path
@@ -183,7 +183,9 @@ if (-not $PreparedRun) {
         $appSource = Join-Path $copy 'JoJot'
         Copy-Project (Join-Path $source 'JoJot') $appSource
         $benchmarkCopy = New-Item -ItemType Directory -Path (Join-Path $copy 'JoJot.Benchmarks')
-        Copy-Item -Path (Join-Path $PSScriptRoot '*.cs'), (Join-Path $PSScriptRoot '*.csproj') -Destination $benchmarkCopy
+        # Use the same historical startup harness against both revisions.
+        $harness = Join-Path $Candidate 'JoJot.Benchmarks'
+        Copy-Item -Path (Join-Path $harness '*.cs'), (Join-Path $harness '*.csproj') -Destination $benchmarkCopy
         Copy-Item -LiteralPath (Join-Path $source '.editorconfig') -Destination $copy
         @(Get-Item -LiteralPath (Join-Path $copy '.editorconfig')) + @(Get-ChildItem -LiteralPath $appSource -File -Recurse) | Sort-Object FullName | ForEach-Object {
             $path = [IO.Path]::GetRelativePath($copy, $_.FullName).Replace('\', '/')

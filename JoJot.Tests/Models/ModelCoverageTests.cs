@@ -182,29 +182,4 @@ public class ModelCoverageTests
         ((ShowDesktopCommand)msg!).DesktopGuid.Should().Be("d2");
     }
 
-    // ─── AppState ───────────────────────────────────────────────────
-
-    [Fact]
-    public void AppState_Properties_RoundTrip()
-    {
-        var state = new AppState
-        {
-            DesktopGuid = "guid-1",
-            ActiveTabId = 42,
-            WindowState = "normal"
-        };
-        state.DesktopGuid.Should().Be("guid-1");
-        state.ActiveTabId.Should().Be(42);
-        state.WindowState.Should().Be("normal");
-    }
-
-    // ─── Preference ─────────────────────────────────────────────────
-
-    [Fact]
-    public void Preference_Properties_RoundTrip()
-    {
-        var pref = new Preference { Key = "theme", Value = "dark" };
-        pref.Key.Should().Be("theme");
-        pref.Value.Should().Be("dark");
-    }
 }

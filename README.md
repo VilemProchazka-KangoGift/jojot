@@ -20,44 +20,25 @@
 
 ## Download
 
-[Download the latest release](https://github.com/VilemProchazka-KangoGift/jojot/releases) — Windows 10/11 installer.
+[Download the latest release](https://github.com/VilemProchazka-KangoGift/jojot/releases) for Windows, Linux or macOS.
 
 ## Build from Source
 
-Requires [.NET 11 SDK](https://dotnet.microsoft.com/download) and Windows 10/11.
+Requires the [.NET 11 SDK](https://dotnet.microsoft.com/download). Run these commands from the repository root.
 
 ```bash
-dotnet build JoJot/JoJot.slnx        # Build
-dotnet run --project JoJot/JoJot.csproj  # Run
-dotnet test JoJot.Tests/JoJot.Tests.csproj  # Test
+dotnet build JoJot/JoJot.slnx
+dotnet run --project experiments/JoJot.Avalonia
+dotnet test JoJot/JoJot.slnx
 ```
 
-To create a self-contained executable:
-
-```bash
-dotnet publish JoJot/JoJot.csproj -c Release -r win-x64 --self-contained
-```
+Development runs use a separate data directory. See the [platform notes](experiments/CROSS_PLATFORM.md) and [release packaging instructions](installer/README.md).
 
 ## Architecture
 
-JoJot is a WPF application (.NET 11) using hand-rolled MVVM, SQLite for local storage, and undocumented Windows COM APIs for virtual desktop integration. Each virtual desktop gets its own window instance with a separate note session. The app enforces single-instance via a global mutex and named-pipe IPC.
+JoJot uses Avalonia on Windows, Linux and macOS. The desktop app and its headless UI tests live in `experiments/JoJot.Avalonia` and `experiments/JoJot.Avalonia.Tests`. Platform adapters handle workspace detection, shortcuts and single-instance messaging.
 
-See [`AGENTS.md`](AGENTS.md) for full architectural details, service descriptions, and coding conventions.
-
-### Project Structure
-
-```
-JoJot/                  # WPF application
-  Controls/             # Reusable UI controls (panels, overlays)
-  Interop/              # Windows COM interop for virtual desktops
-  Models/               # Domain models (NoteTab, AppState, etc.)
-  Services/             # Static services (database, IPC, theming, undo, etc.)
-  ViewModels/           # MVVM view models
-  Views/                # MainWindow and partial code-behind files
-  Themes/               # Light and Dark resource dictionaries
-JoJot.Tests/            # xUnit test project
-installer/              # Inno Setup installer script
-```
+`experiments/JoJot.Storage` builds the shared models, view models, localized resources and SQLite services under `JoJot/`. The solution includes the app, storage library, benchmarks and all three test suites.
 
 ## Contributing
 
@@ -65,7 +46,7 @@ Contributions are welcome. Please open an issue first to discuss what you'd like
 
 ## Tech
 
-.NET 11 &middot; WPF &middot; SQLite &middot; Serilog &middot; CalVer
+.NET 11 &middot; Avalonia &middot; SQLite &middot; Serilog &middot; CalVer
 
 ---
 

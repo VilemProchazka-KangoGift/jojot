@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <Version>2026.12.1</Version>
+    <Company>Vilem Prochazka</Company>
+    <Authors>Vilem Prochazka</Authors>
+    <Product>JoJot</Product>
     <ApplicationIcon>Assets/jojot.ico</ApplicationIcon>
     <TargetFramework>net11.0</TargetFramework>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">win-x64</RuntimeIdentifier>
@@ -20,16 +24,6 @@
     <AvaloniaResource Include="Assets/jojot.ico" />
     <ProjectReference Include="../JoJot.Storage/JoJot.Storage.csproj" />
   </ItemGroup>
-  <!-- Use the release version maintained in the WPF project by the release workflow. -->
-  <Target Name="ReadJoJotReleaseVersion" BeforeTargets="GetAssemblyVersion">
-    <XmlPeek XmlInputPath="$(MSBuildThisFileDirectory)../../JoJot/JoJot.csproj" Query="/Project/PropertyGroup/Version/text()">
-      <Output TaskParameter="Result" PropertyName="JoJotReleaseVersion" />
-    </XmlPeek>
-    <Error Condition="'$(JoJotReleaseVersion)' == ''" Text="The JoJot release version is missing." />
-    <PropertyGroup>
-      <Version>$(JoJotReleaseVersion)</Version>
-    </PropertyGroup>
-  </Target>
   <!-- .NET 11 does not classify project-reference satellites as resource assets for ILC. -->
   <Target Name="IncludeJoJotStorageSatelliteForNativeAot"
           AfterTargets="_ComputeIlcCompileInputs" Condition="'$(PublishAot)' == 'true'">

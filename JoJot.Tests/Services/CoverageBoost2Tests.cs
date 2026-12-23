@@ -403,88 +403,6 @@ public class UndoManagerCoverageBoostTests
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// AutosaveService — additional edge case paths
-// ═══════════════════════════════════════════════════════════════════
-
-public class AutosaveServiceCoverageBoostTests
-{
-    private readonly TestClock _clock = new();
-    private readonly TestTimer _timer = new();
-
-    private AutosaveService CreateService() => new(_clock, _timer);
-
-    [Fact]
-    public void NotifyTextChanged_AfterCooldown_ResetsTimer()
-    {
-        var svc = CreateService();
-        svc.DebounceMs = 500;
-
-        svc.Configure(
-            () => (1L, "content"),
-            (_, _) => Task.CompletedTask);
-
-        svc.NotifyTextChanged();
-        _timer.Fire(); // Save completes, sets _lastWriteCompleted
-
-        // Advance past cooldown
-        _clock.Advance(TimeSpan.FromMilliseconds(600));
-
-        svc.NotifyTextChanged();
-        _timer.IsEnabled.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task FlushAsync_UpdatesLastWriteCompleted()
-    {
-        var svc = CreateService();
-        svc.Configure(
-            () => (1L, "content"),
-            (_, _) => Task.CompletedTask);
-
-        svc.NotifyTextChanged();
-        await svc.FlushAsync();
-
-        // After flush, cooldown is active — notify within cooldown should not reset
-        svc.NotifyTextChanged();
-        _timer.IsEnabled.Should().BeTrue();
-
-        // Another notify within cooldown with timer running should be a no-op reset
-        svc.NotifyTextChanged();
-        _timer.IsEnabled.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task FlushAsync_InvokesNoCallbacks_WhenNoneConfigured()
-    {
-        var svc = CreateService();
-        svc.Configure(
-            () => (1L, "content"),
-            (_, _) => Task.CompletedTask);
-        // No onSnapshot or onSaveCompleted configured
-
-        svc.NotifyTextChanged();
-        await svc.FlushAsync();
-        // Should not throw
-    }
-
-    [Fact]
-    public void TimerTick_SaveException_KeepsDirty_DoesNotThrow()
-    {
-        LogService.InitializeNoop();
-        var svc = CreateService();
-
-        svc.Configure(
-            () => (1L, "content"),
-            (_, _) => throw new InvalidOperationException("test error"));
-
-        svc.NotifyTextChanged();
-        _timer.Fire();
-
-        svc.IsDirty.Should().BeTrue();
-    }
-}
-
-// ═══════════════════════════════════════════════════════════════════
 // DatabaseCore — WriteLock timeout, HandleCorruption
 // ═══════════════════════════════════════════════════════════════════
 
@@ -606,41 +524,6 @@ public class DatabaseCoreCoverageBoostTests : IAsyncLifetime
             var act = () => DatabaseCore.CreateCommand("SELECT 1");
             act.Should().Throw<InvalidOperationException>().WithMessage("*DB worker*");
         });
-    }
-}
-
-// ═══════════════════════════════════════════════════════════════════
-// StartupService — background migration exception path
-// ═══════════════════════════════════════════════════════════════════
-
-[Collection("Database")]
-public class StartupServiceCoverageBoostTests : IAsyncLifetime
-{
-    private TestDatabase _db = null!;
-
-    public async Task InitializeAsync()
-    {
-        _db = await TestDatabase.CreateAsync();
-    }
-
-    public async Task DisposeAsync()
-    {
-        await _db.DisposeAsync();
-    }
-
-    [Fact]
-    public async Task RunBackgroundMigrations_Succeeds()
-    {
-        await StartupService.RunBackgroundMigrationsAsync();
-        // Should not throw
-    }
-
-    [Fact]
-    public async Task RunBackgroundMigrations_IdempotentMultipleCalls()
-    {
-        await StartupService.RunBackgroundMigrationsAsync();
-        await StartupService.RunBackgroundMigrationsAsync();
-        await StartupService.RunBackgroundMigrationsAsync();
     }
 }
 
@@ -812,47 +695,11 @@ public class WindowGeometryCoverageBoostTests
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// AppState / Preference / PendingMove models
+// PendingMove
 // ═══════════════════════════════════════════════════════════════════
 
 public class ModelCoverageBoostTests
 {
-    [Fact]
-    public void AppState_DefaultValues()
-    {
-        var state = new AppState();
-        state.DesktopGuid.Should().Be("");
-        state.DesktopName.Should().BeNull();
-        state.DesktopIndex.Should().BeNull();
-        state.WindowLeft.Should().BeNull();
-        state.WindowTop.Should().BeNull();
-        state.WindowWidth.Should().BeNull();
-        state.WindowHeight.Should().BeNull();
-        state.WindowState.Should().BeNull();
-    }
-
-    [Fact]
-    public void AppState_SetAllProperties()
-    {
-        var state = new AppState
-        {
-            DesktopGuid = "guid-1",
-            DesktopName = "Desktop 1",
-            DesktopIndex = 0,
-            WindowLeft = 10.0,
-            WindowTop = 20.0,
-            WindowWidth = 800.0,
-            WindowHeight = 600.0,
-            WindowState = "Maximized"
-        };
-
-        state.DesktopGuid.Should().Be("guid-1");
-        state.DesktopName.Should().Be("Desktop 1");
-        state.DesktopIndex.Should().Be(0);
-        state.WindowLeft.Should().Be(10.0);
-        state.WindowState.Should().Be("Maximized");
-    }
-
     [Fact]
     public void PendingMove_RecordEquality()
     {
@@ -867,18 +714,10 @@ public class ModelCoverageBoostTests
         var move = new PendingMove(1, "win", "from", null, "2025-01-01");
         move.ToDesktop.Should().BeNull();
     }
-
-    [Fact]
-    public void Preference_Properties()
-    {
-        var pref = new Preference { Key = "theme", Value = "dark" };
-        pref.Key.Should().Be("theme");
-        pref.Value.Should().Be("dark");
-    }
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// ObservableObject / RelayCommand — edge cases
+// ObservableObject — edge cases
 // ═══════════════════════════════════════════════════════════════════
 
 public class ObservableObjectCoverageBoostTests
@@ -936,97 +775,5 @@ public class ObservableObjectCoverageBoostTests
 
         raised.Should().Contain(nameof(TestObservable.Num));
         raised.Should().Contain(nameof(TestObservable.Computed));
-    }
-}
-
-public class RelayCommandCoverageBoostTests
-{
-    [Fact]
-    public void RelayCommand_CanExecute_DefaultTrue()
-    {
-        var cmd = new RelayCommand(() => { });
-        cmd.CanExecute(null).Should().BeTrue();
-    }
-
-    [Fact]
-    public void RelayCommand_CanExecute_WithPredicate()
-    {
-        bool canExec = false;
-        var cmd = new RelayCommand(() => { }, () => canExec);
-
-        cmd.CanExecute(null).Should().BeFalse();
-        canExec = true;
-        cmd.CanExecute(null).Should().BeTrue();
-    }
-
-    [Fact]
-    public void RelayCommand_Execute_InvokesAction()
-    {
-        bool executed = false;
-        var cmd = new RelayCommand(() => executed = true);
-
-        cmd.Execute(null);
-        executed.Should().BeTrue();
-    }
-
-    [Fact]
-    public void RelayCommand_RaiseCanExecuteChanged_FiresEvent()
-    {
-        var cmd = new RelayCommand(() => { });
-        bool fired = false;
-        cmd.CanExecuteChanged += (_, _) => fired = true;
-
-        cmd.RaiseCanExecuteChanged();
-        fired.Should().BeTrue();
-    }
-}
-
-// ═══════════════════════════════════════════════════════════════════
-// HotkeyService.FormatHotkey — hex fallback for invalid VK
-// ═══════════════════════════════════════════════════════════════════
-
-public class HotkeyFormatCoverageBoostTests
-{
-    [Fact]
-    public void FormatHotkey_WinShift_DefaultCombo()
-    {
-        // Win+Shift+N (default hotkey)
-        var result = HotkeyService.FormatHotkey(0x0008 | 0x0004, 0x4E);
-        result.Should().Contain("Win");
-        result.Should().Contain("Shift");
-        result.Should().Contain("N");
-    }
-
-    [Fact]
-    public void FormatHotkey_AltShift_Combo()
-    {
-        var result = HotkeyService.FormatHotkey(0x0001 | 0x0004, 0x41);
-        result.Should().Be("Alt + Shift + A");
-    }
-
-    [Fact]
-    public void FormatHotkey_WinCtrlAlt_Combo()
-    {
-        var result = HotkeyService.FormatHotkey(0x0008 | 0x0002 | 0x0001, 0x42);
-        result.Should().Contain("Win");
-        result.Should().Contain("Ctrl");
-        result.Should().Contain("Alt");
-    }
-
-    [Fact]
-    public void GetCurrentHotkey_ReturnsDefaults()
-    {
-        var (mod, vk) = HotkeyService.GetCurrentHotkey();
-        // Default is Win+Shift+N
-        mod.Should().BeGreaterThan(0u);
-        vk.Should().BeGreaterThan(0u);
-    }
-
-    [Fact]
-    public void GetHotkeyDisplayString_ReturnsFormattedString()
-    {
-        var display = HotkeyService.GetHotkeyDisplayString();
-        display.Should().NotBeNullOrWhiteSpace();
-        display.Should().Contain("+");
     }
 }

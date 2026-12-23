@@ -13,7 +13,7 @@ namespace JoJot.Services;
 /// </summary>
 /// <remarks>
 /// Microsoft.Data.Sqlite has no real async I/O: every "Async" call completes synchronously, so an
-/// <c>await</c> never leaves the calling thread. To keep the WPF dispatcher free, every public DB
+/// <c>await</c> never leaves the calling thread. To keep the UI dispatcher free, every public DB
 /// entry point hops onto a single long-lived background thread ("JoJot-DB") via
 /// <see cref="RunOnDbThreadAsync(Func{Task})"/>. Items run strictly in FIFO order, one at a time.
 /// </remarks>
@@ -60,7 +60,7 @@ public static class DatabaseCore
     /// <summary>
     /// Optional UI-thread probe (set by App at startup; null in tests). When it returns true,
     /// DB entry points log a one-time warning per caller so the log shows which code paths
-    /// still run database work on the WPF dispatcher thread.
+    /// still run database work on the UI dispatcher thread.
     /// </summary>
     internal static Func<bool>? IsUiThread;
 

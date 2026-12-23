@@ -53,50 +53,6 @@ public class ModelEdgeCaseTests
         cmd.DesktopGuid.Should().Be("");
     }
 
-    // ─── AppState edge cases ────────────────────────────────────────
-
-    [Fact]
-    public void AppState_NegativeCoordinates_MultiMonitor()
-    {
-        var state = new AppState
-        {
-            WindowLeft = -100,
-            WindowTop = -50,
-            WindowWidth = 800,
-            WindowHeight = 600
-        };
-
-        state.WindowLeft.Should().Be(-100);
-        state.WindowTop.Should().Be(-50);
-    }
-
-    [Fact]
-    public void AppState_ZeroDimensions()
-    {
-        var state = new AppState
-        {
-            WindowWidth = 0,
-            WindowHeight = 0
-        };
-
-        state.WindowWidth.Should().Be(0);
-        state.WindowHeight.Should().Be(0);
-    }
-
-    [Fact]
-    public void AppState_NegativeActiveTabId()
-    {
-        var state = new AppState { ActiveTabId = -1 };
-        state.ActiveTabId.Should().Be(-1);
-    }
-
-    [Fact]
-    public void AppState_NegativeScrollOffset()
-    {
-        var state = new AppState { ScrollOffset = -10.5 };
-        state.ScrollOffset.Should().Be(-10.5);
-    }
-
     // ─── WindowGeometry edge cases ──────────────────────────────────
 
     [Fact]

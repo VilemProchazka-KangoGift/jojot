@@ -598,67 +598,6 @@ public class FileDropServiceCoverageBoostTests
 }
 
 /// <summary>
-/// HotkeyService.FormatHotkey tests for uncovered modifier combinations.
-/// </summary>
-public class HotkeyServiceFormatHotkeyTests
-{
-    [Fact]
-    public void FormatHotkey_CtrlShift_Combo()
-    {
-        // Ctrl (0x0002) + Shift (0x0004) + A (0x41)
-        var result = HotkeyService.FormatHotkey(0x0002 | 0x0004, 0x41);
-        result.Should().Be("Ctrl + Shift + A");
-    }
-
-    [Fact]
-    public void FormatHotkey_AllModifiers()
-    {
-        // Win + Ctrl + Alt + Shift + N
-        var result = HotkeyService.FormatHotkey(0x0008 | 0x0002 | 0x0001 | 0x0004, 0x4E);
-        result.Should().Contain("Win");
-        result.Should().Contain("Ctrl");
-        result.Should().Contain("Alt");
-        result.Should().Contain("Shift");
-    }
-
-    [Fact]
-    public void FormatHotkey_CtrlOnly()
-    {
-        // Ctrl + C (0x43)
-        var result = HotkeyService.FormatHotkey(0x0002, 0x43);
-        result.Should().Be("Ctrl + C");
-    }
-
-    [Fact]
-    public void ModifierKeysToWin32_AllCombinations()
-    {
-        var result = HotkeyService.ModifierKeysToWin32(
-            System.Windows.Input.ModifierKeys.Alt
-            | System.Windows.Input.ModifierKeys.Control
-            | System.Windows.Input.ModifierKeys.Shift
-            | System.Windows.Input.ModifierKeys.Windows);
-
-        // Alt=0x0001, Ctrl=0x0002, Shift=0x0004, Win=0x0008
-        result.Should().Be(0x0001u | 0x0002u | 0x0004u | 0x0008u);
-    }
-
-    [Fact]
-    public void ModifierKeysToWin32_None_ReturnsZero()
-    {
-        var result = HotkeyService.ModifierKeysToWin32(System.Windows.Input.ModifierKeys.None);
-        result.Should().Be(0u);
-    }
-
-    [Fact]
-    public void FormatHotkey_ShiftOnly()
-    {
-        // Shift + F1 (0x70)
-        var result = HotkeyService.FormatHotkey(0x0004, 0x70);
-        result.Should().Be("Shift + F1");
-    }
-}
-
-/// <summary>
 /// LogService.Initialize tests with real file sink.
 /// </summary>
 public class LogServiceInitializeTests : IDisposable

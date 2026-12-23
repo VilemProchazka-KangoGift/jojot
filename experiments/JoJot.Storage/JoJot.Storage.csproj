@@ -15,6 +15,8 @@
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
     <InternalsVisibleTo Include="JoJot.Avalonia" />
     <InternalsVisibleTo Include="JoJot.Avalonia.Tests" />
+    <InternalsVisibleTo Include="JoJot.Tests" />
+    <InternalsVisibleTo Include="JoJot.Benchmarks" />
     <Compile Include="../../JoJot/Services/DatabaseCore.cs;../../JoJot/Services/NoteStore.cs;../../JoJot/Services/SessionStore.cs;../../JoJot/Services/PreferenceStore.cs;../../JoJot/Services/PendingMoveStore.cs;../../JoJot/Services/IClock.cs;../../JoJot/Services/StartupSnapshot.cs" Link="Services/%(Filename)%(Extension)" />
     <Compile Include="../../JoJot/Services/UndoStack.cs;../../JoJot/Services/UndoManager.cs;../../JoJot/Services/FileDropService.cs" Link="Services/%(Filename)%(Extension)" />
     <Compile Include="../../JoJot/Services/LogService.cs" Link="Services/LogService.cs" />

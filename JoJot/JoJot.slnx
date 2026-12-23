@@ -1,4 +1,8 @@
 <Solution>
-  <Project Path="JoJot.csproj" />
+  <Project Path="..\JoJot.Benchmarks\JoJot.Benchmarks.csproj" />
+  <Project Path="..\experiments\JoJot.Avalonia\JoJot.Avalonia.csproj" />
+  <Project Path="..\experiments\JoJot.Avalonia.Tests\JoJot.Avalonia.Tests.csproj" />
+  <Project Path="..\experiments\JoJot.Storage\JoJot.Storage.csproj" />
+  <Project Path="..\experiments\JoJot.Storage.Tests\JoJot.Storage.Tests.csproj" />
   <Project Path="..\JoJot.Tests\JoJot.Tests.csproj" />
 </Solution>
