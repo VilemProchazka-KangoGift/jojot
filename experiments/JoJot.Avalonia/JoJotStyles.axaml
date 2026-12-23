@@ -62,6 +62,19 @@
     <Setter Property="Opacity" Value="0.35" />
     <Setter Property="Background" Value="Transparent" />
   </Style>
+  <Style Selector="Button.iconButton.selectionAction">
+    <Setter Property="Width" Value="NaN" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource c-text-primary}" />
+  </Style>
+  <Style Selector="Button.selectionAction > StackPanel">
+    <Setter Property="Margin" Value="7,0" />
+  </Style>
+  <Style Selector="Button.selectionAction:pointerover:not(:pressed) /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource c-selection-hover}" />
+  </Style>
   <Style Selector="Button.addNote">
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Background" Value="{DynamicResource c-accent}" />
@@ -456,6 +469,8 @@
   </Style>
   <Style Selector="Image.aboutLogo">
     <Setter Property="Source" Value="/Assets/jojot.png" />
+    <!-- The logo has 12 transparent pixels at the left of its 256 px canvas. -->
+    <Setter Property="Margin" Value="-3,0,0,0" />
     <Setter Property="Width" Value="64" />
     <Setter Property="Height" Value="64" />
   </Style>

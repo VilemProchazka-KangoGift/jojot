@@ -6,6 +6,9 @@
     <SolidColorBrush x:Key="c-win-bg" Color="#E6E6E6"/>
     <SolidColorBrush x:Key="c-sidebar-bg" Color="#E3E3E3"/>
     <SolidColorBrush x:Key="c-editor-bg" Color="#FFFEFA"/>
+    <SolidColorBrush x:Key="c-selection-menu" Color="#F4F4F4"/>
+    <SolidColorBrush x:Key="c-selection-edge" Color="#B2C2C5"/>
+    <SolidColorBrush x:Key="c-selection-hover" Color="#D6EBE7"/>
     <SolidColorBrush x:Key="c-chrome-field-bg" Color="#F4F4F4"/>
     <SolidColorBrush x:Key="c-field-hover" Color="#96A9A9"/>
     <SolidColorBrush x:Key="c-field-focus" Color="#497D79"/>
@@ -39,6 +42,9 @@
     <SolidColorBrush x:Key="c-win-bg" Color="#19242C"/>
     <SolidColorBrush x:Key="c-sidebar-bg" Color="#142028"/>
     <SolidColorBrush x:Key="c-editor-bg" Color="#19242C"/>
+    <SolidColorBrush x:Key="c-selection-menu" Color="#21323C"/>
+    <SolidColorBrush x:Key="c-selection-edge" Color="#425964"/>
+    <SolidColorBrush x:Key="c-selection-hover" Color="#304952"/>
     <SolidColorBrush x:Key="c-chrome-field-bg" Color="#19242C"/>
     <SolidColorBrush x:Key="c-field-hover" Color="#506973"/>
     <SolidColorBrush x:Key="c-field-focus" Color="#58988F"/>

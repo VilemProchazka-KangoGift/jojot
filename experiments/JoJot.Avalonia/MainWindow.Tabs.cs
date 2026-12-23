@@ -496,7 +496,7 @@ public sealed partial class MainWindow
         menu.Items.Add(ContextCommand(Strings.Ctx_Rename, "F2", "RenameGlyph", () => BeginRename(note)));
         menu.Items.Add(ContextCommand(note.Pinned ? Strings.Ctx_Unpin : Strings.Ctx_Pin, "Ctrl+P", note.Pinned ? "UnpinGlyph" : "PinGlyph", () => TogglePinAsync(note)));
         if (note.Pinned)
-            menu.Items.Add(ContextCommand(Strings.Ctx_UnpinOthers, null, "UnpinOthersGlyph", () => UnpinOthersAsync(note), _viewModel.CanUnpinOthers(note)));
+            menu.Items.Add(ContextCommand(Strings.Ctx_UnpinOthers, null, "UnpinGlyph", () => UnpinOthersAsync(note), _viewModel.CanUnpinOthers(note)));
         menu.Items.Add(ContextCommand(Strings.Ctx_Clone, "Ctrl+K", "CloneGlyph", () => CloneNoteAsync(note)));
         menu.Items.Add(ContextCommand(Strings.Ctx_Save, "Ctrl+S", "SaveGlyph", () => SaveNoteAsync(note, false)));
         menu.Items.Add(ContextCommand(Strings.Ctx_SaveAs, "Ctrl+Shift+S", "SaveAsGlyph", () => SaveNoteAsync(note, true)));

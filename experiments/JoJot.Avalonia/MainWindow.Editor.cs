@@ -28,6 +28,7 @@ public sealed partial class MainWindow
 
     private void InitializeEditor()
     {
+        InitializeSelectionMenu();
         _saveTimer.Tick += async (_, _) =>
         {
             _saveTimer.Stop();

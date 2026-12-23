@@ -22,6 +22,10 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(Editor, CoreLabel("Note editor", "Editor poznámky"));
         Editor.ContextFlyout = null;
         Editor.ContextMenu = BuildEditorContextMenu();
+        SelectionCopyLabel.Text = CoreLabel("Copy", "Kopírovat");
+        SelectionCutLabel.Text = Strings.Help_Cut;
+        AutomationProperties.SetName(SelectionCopy, SelectionCopyLabel.Text);
+        AutomationProperties.SetName(SelectionCut, SelectionCutLabel.Text);
         UndoToastButton.Content = Strings.Common_Undo;
         DropHeading.Text = Strings.Drop_FileHere;
         DropHint.Text = Strings.Drop_Hint;
