@@ -176,6 +176,7 @@
   <data name="Ctx_Rename" xml:space="preserve"><value>Rename</value></data>
   <data name="Ctx_Pin" xml:space="preserve"><value>Pin</value></data>
   <data name="Ctx_Unpin" xml:space="preserve"><value>Unpin</value></data>
+  <data name="Ctx_UnpinOthers" xml:space="preserve"><value>Unpin others</value></data>
   <data name="Ctx_Clone" xml:space="preserve"><value>Clone to new tab</value></data>
   <data name="Ctx_Save" xml:space="preserve"><value>Save</value></data>
   <data name="Ctx_SaveAs" xml:space="preserve"><value>Save As</value></data>

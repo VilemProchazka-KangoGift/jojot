@@ -224,6 +224,22 @@ public sealed partial class MainWindow
         FocusEditorIfIdle();
     }
 
+    private async Task UnpinOthersAsync(NoteTab keep)
+    {
+        await RunActionAsync(async () =>
+        {
+            var changes = _viewModel.PlanUnpinOthers(keep);
+            if (changes.Length == 0) return;
+
+            var now = DatabaseCore.Clock.Now;
+            await NoteStore.UnpinNotesAsync(DesktopGuid, changes.Select(c => (c.Tab.Id, c.SortOrder)), now);
+            _refreshing = true;
+            try { _viewModel.ApplyUnpinOthers(keep, changes, now); }
+            finally { _refreshing = false; }
+        });
+        FocusEditorIfIdle();
+    }
+
     private async Task CloneNoteAsync(NoteTab note)
     {
         await RunActionAsync(async () =>
@@ -470,6 +486,12 @@ public sealed partial class MainWindow
     {
         if (_busy || TabContainerFromSource(e.Source) is not { DataContext: NoteTab note } item)
             return;
+        BuildTabContextMenu(note).Open(item);
+        e.Handled = true;
+    }
+
+    internal ContextMenu BuildTabContextMenu(NoteTab note)
+    {
         var menu = new ContextMenu();
         menu.Items.Add(TabMenuItem(Strings.Ctx_Rename, "F2", () =>
         {
@@ -477,6 +499,8 @@ public sealed partial class MainWindow
             return Task.CompletedTask;
         }));
         menu.Items.Add(TabMenuItem(note.Pinned ? Strings.Ctx_Unpin : Strings.Ctx_Pin, "Ctrl+P", () => TogglePinAsync(note)));
+        if (note.Pinned)
+            menu.Items.Add(TabMenuItem(Strings.Ctx_UnpinOthers, null, () => UnpinOthersAsync(note), _viewModel.CanUnpinOthers(note)));
         menu.Items.Add(TabMenuItem(Strings.Ctx_Clone, "Ctrl+K", () => CloneNoteAsync(note)));
         menu.Items.Add(TabMenuItem(Strings.Ctx_Save, "Ctrl+S", () => SaveNoteAsync(note, false)));
         menu.Items.Add(TabMenuItem(Strings.Ctx_SaveAs, "Ctrl+Shift+S", () => SaveNoteAsync(note, true)));
@@ -491,8 +515,7 @@ public sealed partial class MainWindow
         menu.Items.Add(new Separator());
         menu.Items.Add(TabMenuItem(Strings.Ctx_Delete, "Ctrl+W", () => DeleteNoteWithUndoAsync(note)));
         menu.Items.Add(CreateDeleteBelowItem(note));
-        menu.Open(item);
-        e.Handled = true;
+        return menu;
     }
 
     internal MenuItem CreateDeleteBelowItem(NoteTab note)

@@ -67,6 +67,12 @@ public static class NoteStore
         return DatabaseCore.RunOnDbThreadAsync(() => UpdateNoteSortOrdersCoreAsync(list));
     }
 
+    internal static Task UnpinNotesAsync(string desktop, IEnumerable<(long Id, int SortOrder)> updates, DateTime updatedAt)
+    {
+        List<(long Id, int SortOrder)> list = [.. updates];
+        return DatabaseCore.RunOnDbThreadAsync(() => UpdateNoteSortOrdersCoreAsync(list, (desktop, updatedAt)));
+    }
+
     /// <summary>
     /// Deletes a note by ID.
     /// </summary>
@@ -274,7 +280,8 @@ public static class NoteStore
         }
     }
 
-    private static async Task UpdateNoteSortOrdersCoreAsync(List<(long Id, int SortOrder)> list)
+    private static async Task UpdateNoteSortOrdersCoreAsync(List<(long Id, int SortOrder)> list,
+        (string Desktop, DateTime UpdatedAt)? unpin = null)
     {
         await DatabaseCore.AcquireWriteLockAsync().ConfigureAwait(false);
         try
@@ -293,7 +300,18 @@ public static class NoteStore
                     parameters.Add(("@id" + i, chunk[i].Id));
                     parameters.Add(("@sort" + i, chunk[i].SortOrder));
                 }
-                sql.Append("END WHERE id IN (");
+                sql.Append("END");
+                if (unpin is { } batch)
+                {
+                    sql.Append(", pinned = 0, updated_at = @now WHERE desktop_guid = @desktop AND pinned = 1 AND");
+                    parameters.Add(("@now", batch.UpdatedAt));
+                    parameters.Add(("@desktop", batch.Desktop));
+                }
+                else
+                {
+                    sql.Append(" WHERE");
+                }
+                sql.Append(" id IN (");
                 for (int i = 0; i < chunk.Length; i++)
                 {
                     if (i > 0) sql.Append(',');
@@ -302,7 +320,9 @@ public static class NoteStore
                 sql.Append(')');
                 await using var cmd = DatabaseCore.CreateCommand(sql.ToString(), [.. parameters]);
                 cmd.Transaction = tx;
-                await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+                int affected = await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+                if (unpin.HasValue && affected != chunk.Length)
+                    throw new InvalidOperationException("The pinned notes changed before they could be unpinned.");
             }
             await tx.CommitAsync().ConfigureAwait(false);
         }

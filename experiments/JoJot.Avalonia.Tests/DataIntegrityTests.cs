@@ -12,6 +12,50 @@ namespace JoJot.AvaloniaExperiment.Tests;
 
 public sealed partial class MainWindowTests
 {
+    [AvaloniaFact]
+    public async Task UnpinOthersKeepsTheContextTabPinnedAndPreservesTheActiveEditorAndOrder()
+    {
+        await using var fixture = new WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        var list = Find<ListBox>(window, "NoteList");
+        var editor = Find<TextBox>(window, "Editor");
+        var active = Assert.IsType<NoteTab>(list.SelectedItem);
+        editor.Text = "active note";
+        await window.FlushWindowAsync();
+        MenuItem? Command(NoteTab tab) => window.BuildTabContextMenu(tab).Items.OfType<MenuItem>()
+            .SingleOrDefault(item => Equals(item.Header, JoJot.Resources.Strings.Ctx_UnpinOthers));
+        Assert.Null(Command(active));
+
+        Click(Find<Button>(window, "PinButton"));
+        await WaitForAsync(() => active.Pinned && editor.IsEffectivelyEnabled, "first pin");
+        Assert.False(Assert.IsType<MenuItem>(Command(active)).IsEnabled);
+        var keepId = await NoteStore.InsertNoteAsync(window.DesktopGuid, "Keep", "context note", true, 1);
+        var lastId = await NoteStore.InsertNoteAsync(window.DesktopGuid, "Last", "last pin", true, 2);
+        var normalId = await NoteStore.InsertNoteAsync(window.DesktopGuid, "Normal", "ordinary", false, -5);
+        await window.ReloadNotesAsync();
+        var keep = list.Items.OfType<NoteTab>().Single(n => n.Id == keepId);
+        var command = Assert.IsType<MenuItem>(Command(keep));
+        Assert.True(command.IsEnabled);
+        editor.Text = "pending edit";
+        command.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, command));
+        await WaitForAsync(() => !active.Pinned && editor.IsEffectivelyEnabled, "other pins cleared");
+
+        Assert.Same(active, list.SelectedItem);
+        Assert.Equal("pending edit", editor.Text);
+        Assert.True(active.ShowUnpinnedSeparator);
+        Assert.Null(Command(active));
+        Assert.False(Assert.IsType<MenuItem>(Command(keep)).IsEnabled);
+        long[] expected = [keepId, active.Id, lastId, normalId];
+        Assert.Equal(expected, list.Items.OfType<NoteTab>().Select(n => n.Id));
+        await window.FlushWindowAsync();
+        var saved = await NoteStore.GetNotesForDesktopAsync(window.DesktopGuid);
+        Assert.Equal(expected, saved.Select(n => n.Id));
+        Assert.Equal(keepId, Assert.Single(saved, n => n.Pinned).Id);
+        Assert.Equal("context note", saved[0].Content);
+        Assert.Equal("pending edit", saved[1].Content);
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -41,6 +85,23 @@ public sealed partial class MainWindowTests
         Assert.Equal("external", await File.ReadAllTextAsync(path));
         Assert.Contains("Save As", Find<TextBlock>(window, "ToastText").Text);
         Assert.Equal("local", editor.Text);
+    }
+
+    [AvaloniaFact]
+    public async Task UnpinOthersRollsBackWhenAPinMovedToAnotherDesktop()
+    {
+        await using var fixture = new WindowFixture();
+        var window = fixture.Open();
+        await window.Ready;
+        var desktop = window.DesktopGuid;
+        var first = await NoteStore.InsertNoteAsync(desktop, "First", "a", true, 5);
+        var moved = await NoteStore.InsertNoteAsync("elsewhere", "Moved", "b", true, 6);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            NoteStore.UnpinNotesAsync(desktop, [(first, 0), (moved, 1)], DatabaseCore.Clock.Now));
+        var original = Assert.Single(await NoteStore.GetNotesForDesktopAsync(desktop), n => n.Id == first);
+        Assert.True(original.Pinned);
+        Assert.Equal(5, original.SortOrder);
+        Assert.True(Assert.Single(await NoteStore.GetNotesForDesktopAsync("elsewhere")).Pinned);
     }
 
     [AvaloniaFact]

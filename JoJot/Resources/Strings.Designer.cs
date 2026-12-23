@@ -160,6 +160,10 @@ namespace JoJot.Resources {
             get { return ResourceManager.GetString("Ctx_Unpin", resourceCulture)!; }
         }
 
+        public static string Ctx_UnpinOthers {
+            get { return ResourceManager.GetString("Ctx_UnpinOthers", resourceCulture)!; }
+        }
+
         public static string Date_CreatedPrefix {
             get { return ResourceManager.GetString("Date_CreatedPrefix", resourceCulture)!; }
         }

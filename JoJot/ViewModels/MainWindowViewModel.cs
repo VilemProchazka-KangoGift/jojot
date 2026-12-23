@@ -343,6 +343,32 @@ public sealed class MainWindowViewModel : ObservableObject
         return visible[^1];
     }
 
+    internal bool CanUnpinOthers(NoteTab keep) =>
+        keep.Pinned && Tabs.Contains(keep) && Tabs.Any(t => t != keep && t.Pinned);
+
+    internal (NoteTab Tab, int SortOrder)[] PlanUnpinOthers(NoteTab keep)
+    {
+        if (!CanUnpinOthers(keep)) return [];
+
+        // Existing unpinned tabs can have negative sort orders. Prepend the former pins
+        // in sidebar order without renumbering or rewriting any unrelated notes.
+        var others = Tabs.Where(t => t != keep && t.Pinned).ToArray();
+        int first = Tabs.Where(t => !t.Pinned).Select(t => t.SortOrder).DefaultIfEmpty().Min() - others.Length;
+        return others.Select((tab, index) => (tab, first + index)).ToArray();
+    }
+
+    internal void ApplyUnpinOthers(NoteTab keep, (NoteTab Tab, int SortOrder)[] changes, DateTime updatedAt)
+    {
+        foreach (var (tab, order) in changes)
+        {
+            tab.Pinned = false;
+            tab.SortOrder = order;
+            tab.UpdatedAt = updatedAt;
+        }
+        int index = Tabs.IndexOf(keep);
+        if (index > 0) Tabs.Move(index, 0);
+    }
+
     /// <summary>
     /// Re-sorts the collection after toggling a tab's pin state.
     /// When <paramref name="justToggled"/> is provided, places it at the top of its group
